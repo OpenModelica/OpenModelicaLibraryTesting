@@ -522,7 +522,7 @@ def branchForWasmFmuRunner(branch, name):
 
 # The solvers one built model can be run with, in configs/solvers.json. Like the
 # wasm FMU runners, a solver is not a tool but a set of simulation flags, so
-# cvode, gbode and ida share one translation and one compilation.
+# cvode, dassl, gbode and ida share one translation and one compilation.
 SOLVERS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                             "configs", "solvers.json")
 _solvers = None

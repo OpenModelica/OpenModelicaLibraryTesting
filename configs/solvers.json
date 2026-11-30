@@ -13,11 +13,15 @@
   "default": {
     "branch": "{branch}",
     "simflags": "",
-    "description": "the solver the model asks for, DASSL unless it says otherwise"
+    "description": "the solver the model asks for, omc's default unless it says otherwise"
   },
   "cvode": {
     "simflags": "-s cvode",
     "description": "SUNDIALS CVODE"
+  },
+  "dassl": {
+    "simflags": "-s dassl",
+    "description": "DASSL"
   },
   "gbode": {
     "simflags": "-s gbode -gbm=radauIIA3",
