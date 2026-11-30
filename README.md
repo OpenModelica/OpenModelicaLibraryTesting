@@ -483,14 +483,16 @@ it once per solver:
 # the overview.html it writes is published as overview-cvode.html
 ```
 
-`default` is the model's own solver - DASSL unless the model says otherwise -
-and every other name is what the run is given as `-s`. A solver fills the table
-its entry names, which is the one each of them has always had:
+`default` is the model's own solver - omc's default (`-s auto` on master) unless
+the model says otherwise - and every other name is what the run is given as
+`-s`. A solver fills the table its entry names, which is the one each of them
+has always had:
 
 | solver | branch | simulated with |
 | --- | --- | --- |
 | `default` | `master` | the solver the model asks for |
 | `cvode` | `cvode` | `-s cvode` |
+| `dassl` | `dassl` | `-s dassl` |
 | `gbode` | `gbode` | `-s gbode -gbm=radauIIA3` |
 | `ida` | `ida` | `-s ida` |
 
@@ -506,8 +508,8 @@ an entry there (`simflags` is what is appended to the model's simulation flags,
 defaults to `{name}`).
 
 In Jenkins the parameters keep their meaning: `master` asks for the model's own
-solver, `cvode`, `gbode` and `ida` for theirs. Ticking several runs one job that
-builds every model once and simulates it with each.
+solver, `cvode`, `dassl`, `gbode` and `ida` for theirs. Ticking several runs one
+job that builds every model once and simulates it with each.
 
 ### Testing a pull request
 
