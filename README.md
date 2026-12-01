@@ -159,6 +159,10 @@ different OpenModelica versions, according to the conditions of the
   `(dr)` next to `(sim)`, with a *Reconciliation result* column in the library
   page. The simulation columns of the reports are titled *Reconciliation
   computation* for such a library.
+  A *Reconciliation extraction* column before it says whether omc extracted
+  the model to reconcile, which it does in its back end: the model counts as
+  extracted when omc wrote `<model>_Reconciled_tmp.mo`, the file the cell
+  links. The result database keeps that as `drextracted`, for the overview.
   [configs/dataReconciliation-newBackend.json](./configs/dataReconciliation-newBackend.json)
   is the same configuration with `--newBackend`; it fills the branch
   `dataReconciliation-newBackend`, and `overview-dataReconciliation.html` has

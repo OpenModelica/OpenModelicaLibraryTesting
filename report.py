@@ -39,8 +39,13 @@ for c in configs_lst:
 libnames = set(shared.libname(library,conf) for (library,conf) in configs)
 # What a data reconciliation run simulates is the model the reconciliation
 # extracted, not the library's model.
-simulationLabel = shared.DR_SIMULATION_LABEL if configs and all(conf.get("dataReconciliation") for (library,conf) in configs) else "Simulation"
-entryhead = "<tr><th>Branch</th><th>Total</th><th>Parsing</th><th>Frontend</th><th>Backend</th><th>SimCode</th><th>Templates</th><th>Compilation</th><th>%s</th><th>Verification</th></tr>\n" % simulationLabel
+dataReconciliation = bool(configs) and all(conf.get("dataReconciliation") for (library,conf) in configs)
+simulationLabel = shared.DR_SIMULATION_LABEL if dataReconciliation else "Simulation"
+entryhead = "<tr><th>Branch</th><th>Total</th><th>Parsing</th><th>Frontend</th><th>Backend</th><th>SimCode</th><th>Templates</th><th>Compilation</th>%%s<th>%s</th><th>Verification</th></tr>\n" % simulationLabel
+# The extraction is counted next to the computation it is done for. It has no
+# time of its own: it is part of the back end.
+phasesHead = entryhead % ("<th>%s</th>" % shared.DR_EXTRACTION_LABEL if dataReconciliation else "")
+timesHead = entryhead % ""
 
 db = resultsdb.connect(args.db)
 cursor = db.cursor()
@@ -85,8 +90,11 @@ for branch in branches:
       dates[branch][libname] = 0
       continue
     dates[branch][libname] = v[0]
-    rows[branch][libname] = cursor.execute("SELECT model,finalphase,%s FROM %s WHERE libname=? AND date=? AND finalphase>=0"
-                                           % (",".join(fields), db.quote(branch)), (libname,v[0])).fetchall()
+    # A table from before the column has no drextracted, and one of the shared
+    # database has NULL in its older rows.
+    drextracted = "drextracted" if "drextracted" in db.columns(branch) else "NULL"
+    rows[branch][libname] = cursor.execute("SELECT model,finalphase,%s,%s FROM %s WHERE libname=? AND date=? AND finalphase>=0"
+                                           % (",".join(fields), drextracted, db.quote(branch)), (libname,v[0])).fetchall()
     for r in rows[branch][libname]:
       libs.setdefault(libname, set()).add(r[0])
 
@@ -100,7 +108,15 @@ def counts(branch, lib, view):
   selected = [r for r in rows[branch].get(lib, []) if inView(view, r[0], invalid)]
   vs = [sum(1 for r in selected if r[1] >= i) for i in range(0,8)]
   sums = [sum(r[2+i] or 0 for r in selected) for i in range(0,len(fields))]
-  return (vs, sums)
+  return (vs, sums, sum(1 for r in selected if extracted(r)))
+
+def extracted(row):
+  """Whether the data reconciliation extracted its model from the model of this row.
+
+  A run from before that was recorded says so by getting through the back end,
+  which the extraction is part of.
+  """
+  return row[1] >= 2 if row[-1] is None else row[-1] == 1
 
 totals = {}
 for (view, _) in VIEWS:
@@ -108,7 +124,7 @@ for (view, _) in VIEWS:
   for branch in branches:
     t = {"simulate": 0, "verify": 0, "total": 0, "exectime": 0.0, "simtime": 0.0}
     for lib in libs:
-      (vs, sums) = counts(branch, lib, view)
+      (vs, sums, _) = counts(branch, lib, view)
       t["simulate"] += vs[6]
       t["verify"] += vs[7]
       t["total"] += vs[0]
@@ -116,24 +132,27 @@ for (view, _) in VIEWS:
       t["simtime"] += sums[7]
     totals[view][branch] = t
 
-def countsTable(caption, rows):
-  return '<table class="counts"><caption>%s</caption>\n%s%s</table>\n' % (caption, entryhead, "".join(rows))
+def countsTable(caption, head, rows):
+  return '<table class="counts"><caption>%s</caption>\n%s%s</table>\n' % (caption, head, "".join(rows))
 
 def libraryTables(lib, view):
   phases = []
   times = []
   old_vs = None
   for branch in branches:
-    (vs, sums) = counts(branch, lib, view)
+    (vs, sums, numExtracted) = counts(branch, lib, view)
+    # In the order of the columns: the total, the phases and, before the
+    # simulation, the extraction of a data reconciliation library.
+    vs = [vs[0]] + vs[0:6] + ([numExtracted] if dataReconciliation else []) + vs[6:]
     link = '<td><a href="%s/%s/%s.html">%s</a></td>' % (branch,lib,lib,branch)
     phases.append("<tr>%s%s</tr>\n" % (link, "".join('<td%s>%s</td>' % (' class="warning"' if old_vs and old_vs[i]>vs[i] else (' class="better"' if old_vs and old_vs[i]<vs[i] else ""), vs[i])
-                                                    for i in [0]+list(range(0,len(vs))))))
+                                                    for i in range(0,len(vs)))))
     times.append("<tr>%s%s</tr>\n" % (link, "".join("<td>%s</td>" % friendlyStr(s) for s in sums)))
     if old_vs:
       old_vs = [max(vs[i], old_vs[i]) for i in range(0, len(vs))]
     else:
       old_vs = vs
-  return countsTable("Models that completed each phase", phases) + countsTable("Time spent in each phase", times)
+  return countsTable("Models that completed each phase", phasesHead, phases) + countsTable("Time spent in each phase", timesHead, times)
 
 def viewSwitch():
   return '<div class="switch" role="group" aria-label="Invalid models">%s</div>' % "".join(

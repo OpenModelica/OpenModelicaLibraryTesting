@@ -41,6 +41,8 @@ BRANCH_COLUMNS = [
     ("maxrss", "bigint"),
     # 1 for a model that omc only translates with --warnNonStandardModelica
     ("invalid", "int"),
+    # 1 for a model the data reconciliation extracted its model from
+    ("drextracted", "int"),
 ]
 SQLITE_TYPES = {"bigint": "integer", "int": "integer", "real": "real", "text": "text"}
 POSTGRES_TYPES = {"bigint": "bigint", "int": "integer", "real": "double precision", "text": "text"}
@@ -313,12 +315,14 @@ class _Sqlite(_Db):
       self.addLibversionHost(cursor)
     elif user_version == 3:
       self.addLibversionHost(cursor)
-    elif user_version not in (4, 5, 6):
+    elif user_version not in (4, 5, 6, 7):
       raise SystemExit("Unknown schema user_version=%d" % user_version)
     if 0 < user_version < 5:
       self.addMaxrss(cursor)
     if 0 < user_version < 6:
       self.addInvalid(cursor)
+    if 0 < user_version < 7:
+      self.addDrExtracted(cursor)
 
     cols = ", ".join("%s %s NOT NULL" % (c, SQLITE_TYPES[t]) for c, t in BRANCH_COLUMNS)
     cursor.execute("CREATE TABLE if not exists %s (%s)" % (self.quote(branch), cols))
@@ -326,7 +330,7 @@ class _Sqlite(_Db):
     cursor.execute("DROP INDEX IF EXISTS [idx_%s_date]" % branch)
     cursor.execute("DROP INDEX IF EXISTS idx_omcversion_date")
     cursor.execute("DROP INDEX IF EXISTS idx_libversion_date")
-    self.setUserVersion(6)
+    self.setUserVersion(7)
 
   def addMaxrss(self, cursor):
     """Add maxrss to every result table that predates it; older rows read 0."""
@@ -341,6 +345,13 @@ class _Sqlite(_Db):
       have = self.columns(tbl)
       if "finalphase" in have and "invalid" not in have:
         cursor.execute("ALTER TABLE %s ADD COLUMN invalid integer NOT NULL DEFAULT(0)" % self.quote(tbl))
+
+  def addDrExtracted(self, cursor):
+    """Add drextracted to every result table that predates it; older rows read 0."""
+    for tbl in self.tables():
+      have = self.columns(tbl)
+      if "finalphase" in have and "drextracted" not in have:
+        cursor.execute("ALTER TABLE %s ADD COLUMN drextracted integer NOT NULL DEFAULT(0)" % self.quote(tbl))
 
   def addLibversionHost(self, cursor):
     """Add the host columns to an existing [libversion].
@@ -540,6 +551,8 @@ class _Postgres(_Db):
       cursor.execute("ALTER TABLE %s ADD COLUMN IF NOT EXISTS maxrss bigint" % self.quote(branch))
     if "invalid" not in branchColumns:
       cursor.execute("ALTER TABLE %s ADD COLUMN IF NOT EXISTS invalid integer" % self.quote(branch))
+    if "drextracted" not in branchColumns:
+      cursor.execute("ALTER TABLE %s ADD COLUMN IF NOT EXISTS drextracted integer" % self.quote(branch))
     indexes = [("UNIQUE INDEX", "uq_%s_%s" % (tbl, "_".join(KEYS.get(tbl, BRANCH_KEY))), tbl,
                 KEYS.get(tbl, BRANCH_KEY)) for tbl in ["omcversion", "libversion", branch]]
     indexes.append(("INDEX", "idx_%s_libname_date" % branch, branch, ["libname", "date"]))

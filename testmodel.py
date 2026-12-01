@@ -167,6 +167,8 @@ threading.Thread(target=sampleTree, daemon=True).start()
 # files its report links: the reconciled values and the extracted model.
 dataReconciliationExtraFiles = ("_Outputs.csv", "_BoundaryConditions_Outputs.csv", "_Reconciled_Sx.csv",
                                 "_NonReconcilcedVars.txt", "_BoundaryConditions.html")
+# The model the extraction wrote for the executable to reconcile.
+dataReconciliationExtractedModel = "_Reconciled_tmp.mo"
 hrefRe = re.compile(r'<a\s+href\s*=\s*"?([^"\s>]+)"?', re.I)
 
 def collectDataReconciliation():
@@ -176,15 +178,23 @@ def collectDataReconciliation():
   the executable and linked relative to it, so they are copied together into a
   directory of their own and keep working there. The links are read from the
   report rather than listed here, so that whatever the runtime adds comes along.
+
+  The extraction is the part of the reconciliation that omc does: it succeeded
+  if it wrote the model it extracted, which is the last thing it does and what
+  the executable then reconciles. A model can have that file and no report,
+  when omc fails later in the back end.
   """
   prefix = conf["fileName"]
   report = "%s.html" % prefix
-  if not os.path.exists(report):
-    execstat["dr"] = {"report": False, "reconciled": False}
+  extractedModel = prefix + dataReconciliationExtractedModel
+  extracted = os.path.exists(extractedModel)
+  hasReport = os.path.exists(report)
+  if not (hasReport or extracted):
+    execstat["dr"] = {"report": False, "reconciled": False, "extracted": False}
     return
-  files = {report, "Reconciled_%s.mo" % prefix.replace(".", "_")}
+  files = {report, extractedModel, "Reconciled_%s.mo" % prefix.replace(".", "_")}
   files.update(prefix + suffix for suffix in dataReconciliationExtraFiles)
-  pending = [report]
+  pending = [report] if hasReport else []
   while pending:
     page = pending.pop()
     with open(page, errors="replace") as fp:
@@ -208,7 +218,7 @@ def collectDataReconciliation():
   if log in files and log not in copied and os.path.isfile(simFile):
     shutil.copy(simFile, os.path.join(dest, log))
     copied.append(log)
-  execstat["dr"] = {"report": True, "reconciled": os.path.exists(prefix + "_Outputs.csv"), "files": copied}
+  execstat["dr"] = {"report": hasReport, "reconciled": os.path.exists(prefix + "_Outputs.csv"), "extracted": extracted, "files": copied}
 
 def writeResult():
   noteChildrenRss()
