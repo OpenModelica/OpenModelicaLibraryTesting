@@ -1347,7 +1347,7 @@ def drLink(filename_prefix, data):
   return ' (<a href="%s.dr/%s.html">dr</a>)' % (filename_prefix, os.path.basename(filename_prefix))
 
 def drCell(conf, data):
-  """The Data reconciliation cell of a model, for the libraries tested with it."""
+  """The Reconciliation result cell of a model, for the libraries tested with it."""
   if not conf.get("dataReconciliation"):
     return ""
   dr = data.get("dr") or {}
@@ -1362,8 +1362,8 @@ def drSummary(conf, stats):
   if not conf.get("dataReconciliation"):
     return ("", "", "")
   n = sum(1 for s in stats if (s[3].get("dr") or {}).get("reconciled"))
-  return ("<th>Data reconciliation</th>", '<td bgcolor="%s">%d</td>' % ("#00FF00" if n == len(stats) else "#FFCC66", n),
-          "<th>Data reconciliation</th>")
+  return ("<th>Reconciliation result</th>", '<td bgcolor="%s">%d</td>' % ("#00FF00" if n == len(stats) else "#FFCC66", n),
+          "<th>Reconciliation result</th>")
 
 def invalidCross(data):
   """A red cross for a model that needs non-standard Modelica, naming what it needs."""
@@ -1633,8 +1633,8 @@ for (resultBranch, runner) in resultBranches:
       (u"#drSummaryHeader#", drSummaryHeader),
       (u"#drSummary#", drSummaryCell),
       (u"#drHeader#", drHeader),
-      (u"#simulationLabel#", "Simulation (DR model)" if conf.get("dataReconciliation") else "Simulation"),
-      (u"#simulateLabel#", "Simulation (DR model)" if conf.get("dataReconciliation") else "Simulate"),
+      (u"#simulationLabel#", shared.DR_SIMULATION_LABEL if conf.get("dataReconciliation") else "Simulation"),
+      (u"#simulateLabel#", shared.DR_SIMULATION_LABEL if conf.get("dataReconciliation") else "Simulate"),
       (u"#sysInfo#", html.escape(sysInfo)),
       (u"#omcVersion#", html.escape(omc_version)),
       (u"#fmiToolVersion#", ("<p>"+html.escape("FMI tool: %s" % fmisimulatorversion)+"</p>") if fmisimulatorversion else ""),

@@ -156,8 +156,9 @@ different OpenModelica versions, according to the conditions of the
   the model's simulation flags, its `-sx` measurements included, are then
   given to `translateModel` too, and the report the run writes (`<model>.html`
   and the pages it links) is published in `files/<model>.dr/`, linked as
-  `(dr)` next to `(sim)`, with a *Data reconciliation* column in the library
-  page.
+  `(dr)` next to `(sim)`, with a *Reconciliation result* column in the library
+  page. The simulation columns of the reports are titled *Reconciliation
+  computation* for such a library.
   [configs/dataReconciliation-newBackend.json](./configs/dataReconciliation-newBackend.json)
   is the same configuration with `--newBackend`; it fills the branch
   `dataReconciliation-newBackend`, and `overview-dataReconciliation.html` has

@@ -39,7 +39,7 @@ for c in configs_lst:
 libnames = set(shared.libname(library,conf) for (library,conf) in configs)
 # What a data reconciliation run simulates is the model the reconciliation
 # extracted, not the library's model.
-simulationLabel = "Simulation (DR model)" if configs and all(conf.get("dataReconciliation") for (library,conf) in configs) else "Simulation"
+simulationLabel = shared.DR_SIMULATION_LABEL if configs and all(conf.get("dataReconciliation") for (library,conf) in configs) else "Simulation"
 entryhead = "<tr><th>Branch</th><th>Total</th><th>Parsing</th><th>Frontend</th><th>Backend</th><th>SimCode</th><th>Templates</th><th>Compilation</th><th>%s</th><th>Verification</th></tr>\n" % simulationLabel
 
 db = resultsdb.connect(args.db)
@@ -186,8 +186,8 @@ def branchesTable(view):
     t[branch]["simulate"], t[branch]["verify"],
     ' class="warning"' if expected[view] != t[branch]["total"] else "", t[branch]["total"]) for branch in branches]
   return ('<div class="view view-%s"><table class="branches"><caption>%s</caption>\n<tr><th>Branch</th><th>Version</th><th>Build time</th>'
-          '<th>Execution time</th><th>Simulation time</th><th>%s</th><th># Verify</th><th># Total</th></tr>\n%s</table></div>\n'
-          % (view, BRANCH_CAPTIONS[view], simulateLabel, "".join(lines)))
+          '<th>Execution time</th><th>%s time</th><th>%s</th><th># Verify</th><th># Total</th></tr>\n%s</table></div>\n'
+          % (view, BRANCH_CAPTIONS[view], simulationLabel, simulateLabel, "".join(lines)))
 
 template = open("overview.html.tpl").read()
 replacements = (

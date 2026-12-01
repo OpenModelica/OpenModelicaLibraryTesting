@@ -202,6 +202,10 @@ def libname(library, conf):
     return library+"_"+conf["libraryVersionNameForTests"] if conf["libraryVersionNameForTests"] else library
   return library+("_"+conf["libraryVersion"] if conf["libraryVersion"]!="default" else "")+(("_" + conf["configExtraName"]) if "configExtraName" in conf else "")
 
+# What the reports of a data reconciliation run call the simulation phase: the
+# executable of such a run computes the reconciliation of the extracted model.
+DR_SIMULATION_LABEL = "Reconciliation computation"
+
 # A model the run no longer found in its library; the reports ask for >= 0.
 DELETED_PHASE = -1
 
