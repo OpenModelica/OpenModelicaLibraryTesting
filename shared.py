@@ -205,6 +205,8 @@ def libname(library, conf):
 # What the reports of a data reconciliation run call the simulation phase: the
 # executable of such a run computes the reconciliation of the extracted model.
 DR_SIMULATION_LABEL = "Reconciliation computation"
+# The part omc does before it, in its back end: extracting the model to reconcile.
+DR_EXTRACTION_LABEL = "Reconciliation extraction"
 
 # A model the run no longer found in its library; the reports ask for >= 0.
 DELETED_PHASE = -1

@@ -1218,6 +1218,15 @@ def runnerExecTime(data, simulated):
   shared_time = (data.get("exectime") or 0.0) - sum(simulatedTime(r) for r in runners)
   return max(0.0, shared_time) + simulatedTime(simulated)
 
+def drExtracted(data):
+  """Whether the data reconciliation extracted its model from this one.
+
+  The results of a run that did not record it yet say so by getting through the
+  back end, which the extraction is part of.
+  """
+  dr = data.get("dr") or {}
+  return dr["extracted"] if "extracted" in dr else bool(dr) and (data.get("phase") or 0) >= 2
+
 def resultValues(model, libname, data, simulator=None):
   """One row of a branch table.
 
@@ -1245,7 +1254,8 @@ def resultValues(model, libname, data, simulator=None):
     simulated.get("phase") or 0,
     data.get("parsing") or 0.0,
     data.get("maxrss") or 0,
-    1 if data.get("nonstandard") else 0
+    1 if data.get("nonstandard") else 0,
+    1 if drExtracted(data) else 0
   )
 
 def removedModels(resultBranch, libname, tested):
@@ -1263,7 +1273,7 @@ def removedModels(resultBranch, libname, tested):
 def removedValues(model, libname):
   """One row of a branch table saying the library no longer has that model."""
   return (testRunStartTimeAsEpoch, libname, model,
-          0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0, 0, shared.DELETED_PHASE, 0.0, 0, 0)
+          0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0, 0, shared.DELETED_PHASE, 0.0, 0, 0, 0)
 
 resultPlaceholders = ",".join("?" * len(resultsdb.BRANCH_COLUMNS))
 
@@ -1346,6 +1356,20 @@ def drLink(filename_prefix, data):
     return ""
   return ' (<a href="%s.dr/%s.html">dr</a>)' % (filename_prefix, os.path.basename(filename_prefix))
 
+def drExtractionCell(conf, filename_prefix, data):
+  """The Reconciliation extraction cell of a model, linking the extracted model."""
+  if not conf.get("dataReconciliation"):
+    return ""
+  if drExtracted(data):
+    extractedModel = os.path.basename(filename_prefix) + "_Reconciled_tmp.mo"
+    if extractedModel in ((data.get("dr") or {}).get("files") or []):
+      return '<td bgcolor="#00FF00"><a href="%s.dr/%s">extracted</a></td>' % (filename_prefix, extractedModel)
+    return '<td bgcolor="#00FF00">extracted</td>'
+  # The extraction runs in the back end, which a model reaches with its front end.
+  if (data.get("phase") or 0) >= 1:
+    return '<td bgcolor="#FFCC66">failed</td>'
+  return '<td bgcolor="#FFCC66">&nbsp;</td>'
+
 def drCell(conf, data):
   """The Reconciliation result cell of a model, for the libraries tested with it."""
   if not conf.get("dataReconciliation"):
@@ -1358,11 +1382,13 @@ def drCell(conf, data):
   return '<td bgcolor="#FFCC66">&nbsp;</td>'
 
 def drSummary(conf, stats):
-  """The header cell and the count of reconciled models for the library summary."""
+  """The header cells and the counts of extracted and of reconciled models for the library summary."""
   if not conf.get("dataReconciliation"):
-    return ("", "", "")
-  n = sum(1 for s in stats if (s[3].get("dr") or {}).get("reconciled"))
-  return ("<th>Reconciliation result</th>", '<td bgcolor="%s">%d</td>' % ("#00FF00" if n == len(stats) else "#FFCC66", n),
+    return ("", "", "", "", "")
+  def count(n):
+    return '<td bgcolor="%s">%d</td>' % ("#00FF00" if n == len(stats) else "#FFCC66", n)
+  return ("<th>%s</th>" % shared.DR_EXTRACTION_LABEL, count(sum(1 for s in stats if drExtracted(s[3]))),
+          "<th>Reconciliation result</th>", count(sum(1 for s in stats if (s[3].get("dr") or {}).get("reconciled"))),
           "<th>Reconciliation result</th>")
 
 def invalidCross(data):
@@ -1584,14 +1610,14 @@ for (resultBranch, runner) in resultBranches:
       errPrefix = "files/%s_%s" % (s[2],s[1])
       if is_non_zero_file(errPrefix+".err"):
         filesList.write("/%s.err\n" % errPrefix)
-      if (s[3].get("dr") or {}).get("report"):
-        # The report of a data reconciliation run and the pages it links.
+      if (s[3].get("dr") or {}).get("files"):
+        # The report of a data reconciliation run, the pages it links and the extracted model.
         filesList.write("/%s.dr/***\n" % filename_prefix)
       if (s[3].get("diff") or {}).get("vars"):
         filesList.write("/%s.diff.mat\n" % filename_prefix)
         filesList.write("/%s.diff.ref.mat\n" % filename_prefix)
     filesList.close()
-    testsHTML = "\n".join(['<tr%s><td>%s%s%s%s</td><td bgcolor="%s">%s</td><td bgcolor="%s">%s</td>%s<td bgcolor="%s">%s</td><td>%s</td><td bgcolor="%s">%s</td><td bgcolor="%s">%s</td><td bgcolor="%s">%s</td><td bgcolor="%s">%s</td><td bgcolor="%s">%s</td><td>%s</td></tr>\n' %
+    testsHTML = "\n".join(['<tr%s><td>%s%s%s%s</td><td bgcolor="%s">%s</td>%s<td bgcolor="%s">%s</td>%s<td bgcolor="%s">%s</td><td>%s</td><td bgcolor="%s">%s</td><td bgcolor="%s">%s</td><td bgcolor="%s">%s</td><td bgcolor="%s">%s</td><td bgcolor="%s">%s</td><td>%s</td></tr>\n' %
       (lambda filename_prefix, errPrefix, diff:
         (
         ' class="invalid"' if s[3].get("nonstandard") else "",
@@ -1604,6 +1630,7 @@ for (resultBranch, runner) in resultBranches:
         "&nbsp;" if diff is None else
         (("%s (%d verified)" % (timeSeconds(diff.get("time")), diff.get("numCompared"))) if s[3]["phase"]>=7 else
         ('%s (<a href="%s.diff.mat" data-omplot="%s.diff">%d/%d failed</a>)' % (timeSeconds(diff.get("time")), filename_prefix, filename_prefix, len(diff.get("vars")), diff.get("numCompared")))),
+        drExtractionCell(conf, filename_prefix, s[3]),
         checkPhase(s[3]["phase"], 6),
         timeSeconds(s[3].get("sim") or 0),
         drCell(conf, s[3]),
@@ -1628,8 +1655,10 @@ for (resultBranch, runner) in resultBranches:
 
     gitReferenceFilesVersion = referenceFilesVersion(conf.get("referenceFiles"))
 
-    (drSummaryHeader, drSummaryCell, drHeader) = drSummary(conf, stats)
+    (drExtractionHeader, drExtractionSummary, drSummaryHeader, drSummaryCell, drHeader) = drSummary(conf, stats)
     replacements = (
+      (u"#drExtractionHeader#", drExtractionHeader),
+      (u"#drExtractionSummary#", drExtractionSummary),
       (u"#drSummaryHeader#", drSummaryHeader),
       (u"#drSummary#", drSummaryCell),
       (u"#drHeader#", drHeader),

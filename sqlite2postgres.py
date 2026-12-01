@@ -66,6 +66,7 @@ BRANCH_COLUMNS = [
     ("parsing", "double precision"),
     ("maxrss", "bigint"),
     ("invalid", "integer"),
+    ("drextracted", "integer"),
 ]
 
 LOOKUP_COLUMNS = {

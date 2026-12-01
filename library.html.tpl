@@ -19,7 +19,7 @@
 <th>SimCode</th>
 <th>Templates</th>
 <th>Compilation</th>
-<th>#simulationLabel#</th>
+#drExtractionHeader#<th>#simulationLabel#</th>
 #drSummaryHeader#<th>Verification</th>
 </tr>
 <tr>
@@ -30,7 +30,7 @@
 <td bgcolor="#SimCodeColor#">#SimCode#</td>
 <td bgcolor="#TemplatesColor#">#Templates#</td>
 <td bgcolor="#CompilationColor#">#Compilation#</td>
-<td bgcolor="#SimulationColor#">#Simulation#</td>
+#drExtractionSummary#<td bgcolor="#SimulationColor#">#Simulation#</td>
 #drSummary#<td bgcolor="#VerificationColor#">#Verification#</td>
 </tr>
 </table>
@@ -59,7 +59,7 @@ Config: <pre>#config#</pre>
 <p>Links are provided if getErrorString() or the simulation generates output. The links are coded with <font style="#FF0000">red</font> if there were errors, <font style="#FFCC66">yellow</font> if there were warnings, and normal links if there are only notifications.</p>
 #invalidNote#
 <table>
-<tr><th>Model</th><th>Verified</th><th>#simulateLabel#</th>#drHeader#<th>Total buildModel</th><th>Parsing</th><th>Frontend</th><th>Backend</th><th>SimCode</th><th>Templates</th><th>Compile</th><th>Total Execution</th></tr>
+<tr><th>Model</th><th>Verified</th>#drExtractionHeader#<th>#simulateLabel#</th>#drHeader#<th>Total buildModel</th><th>Parsing</th><th>Frontend</th><th>Backend</th><th>SimCode</th><th>Templates</th><th>Compile</th><th>Total Execution</th></tr>
 #testsHTML#
 </table>
 <script>
