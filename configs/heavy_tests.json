@@ -107,7 +107,7 @@
     "procOMC":0,
     "procCCompile":0,
     "optlevel":"-O0 -march=native",
-    "extraCustomCommands":["setCommandLineOptions(\"--newBackend -d=mergeComponents --generateDynamicJacobian=symbolic --maxSizeNonlinearTearing=400\")"]
+    "extraCustomCommands":["setCommandLineOptions(\"--newBackend -d=mergeComponents --resizableArrays --generateDynamicJacobian=symbolic --maxSizeNonlinearTearing=400\")"]
   },
   {
     "library":"BL",
