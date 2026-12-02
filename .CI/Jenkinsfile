@@ -11,10 +11,9 @@ pipeline {
     booleanParam(name: 'fmi_v1_27', defaultValue: false, description: 'maintenance/v1.27 branch with FMI (ryzen-5950x-2). Every FMU is built once and simulated four ways: Model Exchange with OMSimulator filling v1.27-fmi and with FMPy filling v1.27-fmi-fmpy, Co-Simulation with OMSimulator and CVODE filling v1.27-fmi-cs-cvode and with Euler filling v1.27-fmi-cs-euler.')
     booleanParam(name: 'fmi_master', defaultValue: false, description: 'master branch with FMI (ryzen-5950x-2). Every FMU is built once, serving FMI 2.0 and 3.0, and simulated five ways: FMI 2.0 Model Exchange with OMSimulator filling master-fmi and with FMPy filling master-fmi-fmpy, FMI 2.0 Co-Simulation with OMSimulator and CVODE filling master-fmi-cs-cvode and with Euler filling master-fmi-cs-euler, and FMI 3.0 Co-Simulation with FMPy and CVODE filling master-fmi3-cs-cvode.')
 
-    booleanParam(name: 'newInst_daeMode', defaultValue: false, description: 'master branch, --daeMode with -d=newInst (ryzen-5950x-2)')
-    booleanParam(name: 'newInst_newBackend', defaultValue: false, description: 'master branch, -d=newInst --newBackend, (ryzen-5950x-1)')
-    booleanParam(name: 'newBackend_daeMode', defaultValue: false, description: 'master branch, --newBackend --daeMode with -d=newInst (ryzen-5950x-2). This is an experimental job that does not run on a fixed schedule.')
-    booleanParam(name: 'oldInst', defaultValue: false, description: 'master branch, with -d=nonewInst (ryzen-5950x-2)')
+    booleanParam(name: 'newInst_daeMode', defaultValue: false, description: 'master branch, --daeMode (ryzen-5950x-2)')
+    booleanParam(name: 'newInst_newBackend', defaultValue: false, description: 'master branch, --newBackend (ryzen-5950x-1)')
+    booleanParam(name: 'newBackend_daeMode', defaultValue: false, description: 'master branch, --newBackend --daeMode (ryzen-5950x-2). This is an experimental job that does not run on a fixed schedule.')
 
     booleanParam(name: 'cpp_v1_26', defaultValue: false, description: 'maintenance/v1.26 branch, with --simCodeTarget=Cpp (ryzen-5950x-2).')
     booleanParam(name: 'cpp_v1_27', defaultValue: false, description: 'maintenance/v1.27 branch, with --simCodeTarget=Cpp (ryzen-5950x-2).')
@@ -208,7 +207,7 @@ pipeline {
           expression { params.newInst_newBackend }
         }
         steps {
-          runRegressiontest('master', 'newInst-newBackend', 'setCommandLineOptions("-d=newInst,-frontEndUnitCheck --newBackend")', '', false, '', '', false, false)
+          runRegressiontest('master', 'newInst-newBackend', 'setCommandLineOptions("--newBackend")', '', false, '', '', false, false)
         }
       }
 
@@ -274,7 +273,7 @@ pipeline {
           expression { params.newInst_daeMode }
         }
         steps {
-          runRegressiontest('master', 'newInst-daeMode', 'setCommandLineOptions("-d=newInst,-frontEndUnitCheck --daeMode=true")', '', false, '', '', false, false)
+          runRegressiontest('master', 'newInst-daeMode', 'setCommandLineOptions("--daeMode=true")', '', false, '', '', false, false)
         }
       }
       stage('newBackend-daeMode') {
@@ -290,23 +289,7 @@ pipeline {
           expression { params.newBackend_daeMode }
         }
         steps {
-          runRegressiontest('master', 'newBackend-daeMode', 'setCommandLineOptions("-d=newInst,-frontEndUnitCheck --newBackend --daeMode=true")', '', false, '', '', false, false)
-        }
-      }
-      stage('oldInst') {
-        agent {
-          node {
-            label 'ryzen-5950x-2-1'
-            customWorkspace 'ws/OpenModelicaLibraryTestingWork'
-          }
-        }
-        options { skipDefaultCheckout() }
-        when {
-          beforeAgent true
-          expression { params.oldInst }
-        }
-        steps {
-          runRegressiontest('master', 'oldInst', 'setCommandLineOptions("-d=nonewInst")', '', false, '', '', false, false)
+          runRegressiontest('master', 'newBackend-daeMode', ['setCommandLineOptions("--newBackend")', 'setCommandLineOptions("--daeMode=true")'], '', false, '', '', false, false)
         }
       }
       stage('wasm-jit') {
@@ -528,12 +511,11 @@ pipeline {
       }
       when {
         beforeAgent true
-        expression { params.v1_25 || params.v1_26 || params.v1_27 || params.master || params.conversion_script || params.report_ryzen_5950x_1 || params.report_ryzen_5950x_2 || params.newInst_newBackend || params.generateSymbolicJacobian || params.dataReconciliation || params.dataReconciliation_newBackend || params.heavy_tests || params.heavy_tests_wasm || params.fmi_v1_25 || params.fmi_v1_26 || params.fmi_v1_27 || params.fmi_master || params.newInst_daeMode || params.newBackend_daeMode || params.oldInst || params.cpp || params.solvers || params.wasm_jit || params.wasm_fmu || params.wasm_web || params.c_plus_rust}
+        expression { params.v1_25 || params.v1_26 || params.v1_27 || params.master || params.conversion_script || params.report_ryzen_5950x_1 || params.report_ryzen_5950x_2 || params.newInst_newBackend || params.generateSymbolicJacobian || params.dataReconciliation || params.dataReconciliation_newBackend || params.heavy_tests || params.heavy_tests_wasm || params.fmi_v1_25 || params.fmi_v1_26 || params.fmi_v1_27 || params.fmi_master || params.newInst_daeMode || params.newBackend_daeMode || params.cpp || params.solvers || params.wasm_jit || params.wasm_fmu || params.wasm_web || params.c_plus_rust}
       }
       environment {
         GITBRANCHES = 'maintenance/v1.20 maintenance/v1.21 maintenance/v1.22 maintenance/v1.23 maintenance/v1.24 maintenance/v1.25 maintenance/v1.26 maintenance/v1.27 master newInst-newBackend'
         GITBRANCHES_FMI = 'maintenance/v1.20-fmi maintenance/v1.21-fmi maintenance/v1.22-fmi maintenance/v1.23-fmi maintenance/v1.24-fmi maintenance/v1.25-fmi maintenance/v1.26-fmi maintenance/v1.27-fmi maintenance/v1.22-fmi-fmpy maintenance/v1.23-fmi-fmpy maintenance/v1.24-fmi-fmpy maintenance/v1.25-fmi-fmpy maintenance/v1.26-fmi-fmpy maintenance/v1.27-fmi-fmpy master-fmi master-fmi-fmpy maintenance/v1.26-fmi-cs-cvode maintenance/v1.27-fmi-cs-cvode master-fmi-cs-cvode maintenance/v1.26-fmi-cs-euler maintenance/v1.27-fmi-cs-euler master-fmi-cs-euler master-fmi3-cs-cvode'
-        GITBRANCHES_NEWINST = 'oldInst'
         GITBRANCHES_DAE = 'newInst-daeMode'
         GITBRANCHES_NEWBACKEND_DAE = 'newBackend-daeMode'
         GITBRANCHES_CPP = 'v1.19-cpp v1.20-cpp v1.21-cpp v1.22-cpp v1.23-cpp v1.24-cpp v1.25-cpp cpp v1.26-cpp v1.27-cpp'
@@ -561,8 +543,8 @@ pipeline {
 
         // The shell takes extraEmails from the environment, so its value is never
         // part of the command.
-        sh "./all-reports.py --email --extra-emails=\"\$extraEmails\" --omcgitdir=OpenModelica ${env.GITBRANCHES} ${env.GITBRANCHES_FMI} ${env.GITBRANCHES_NEWINST} ${env.GITBRANCHES_DAE} ${env.GITBRANCHES_NEWBACKEND_DAE} ${env.GITBRANCHES_CPP} ${env.GITBRANCHES_WASM_JIT} ${env.GITBRANCHES_C_PLUS_RUST} conversion heavy_tests heavy_tests_wasm generateSymbolicJacobian dataReconciliation dataReconciliation-newBackend gbode cvode dassl ida"
-        sh "./all-plots.py ${env.GITBRANCHES} ${env.GITBRANCHES_FMI} ${env.GITBRANCHES_NEWINST} ${env.GITBRANCHES_DAE} ${env.GITBRANCHES_NEWBACKEND_DAE} ${env.GITBRANCHES_CPP} ${env.GITBRANCHES_WASM_JIT} ${env.GITBRANCHES_C_PLUS_RUST} conversion heavy_tests heavy_tests_wasm generateSymbolicJacobian dataReconciliation dataReconciliation-newBackend gbode cvode dassl ida"
+        sh "./all-reports.py --email --extra-emails=\"\$extraEmails\" --omcgitdir=OpenModelica ${env.GITBRANCHES} ${env.GITBRANCHES_FMI} ${env.GITBRANCHES_DAE} ${env.GITBRANCHES_NEWBACKEND_DAE} ${env.GITBRANCHES_CPP} ${env.GITBRANCHES_WASM_JIT} ${env.GITBRANCHES_C_PLUS_RUST} conversion heavy_tests heavy_tests_wasm generateSymbolicJacobian dataReconciliation dataReconciliation-newBackend gbode cvode dassl ida"
+        sh "./all-plots.py ${env.GITBRANCHES} ${env.GITBRANCHES_FMI} ${env.GITBRANCHES_DAE} ${env.GITBRANCHES_NEWBACKEND_DAE} ${env.GITBRANCHES_CPP} ${env.GITBRANCHES_WASM_JIT} ${env.GITBRANCHES_C_PLUS_RUST} conversion heavy_tests heavy_tests_wasm generateSymbolicJacobian dataReconciliation dataReconciliation-newBackend gbode cvode dassl ida"
 
         // Recorded and announced only once they are up: a report the database
         // knows about is never generated again, so one that a later failure in
@@ -598,15 +580,6 @@ pipeline {
 
         sh "./report.py --branches='heavy_tests heavy_tests_wasm' --invalid-branch=heavy_tests configs/heavy_tests.json"
         sh "mv overview.html overview-heavy_tests.html"
-
-        sh "./report.py --branches='${env.GITBRANCHES_NEWINST}' configs/conf.json"
-        sh "mv overview.html overview-oldinst.html"
-        sh "./report.py --branches='${env.GITBRANCHES_NEWINST}' configs/conf.json configs/conf-old.json configs/conf-nonstandard.json"
-        sh "mv overview.html overview-combined-oldinst.html"
-        sh "./report.py --branches='${env.GITBRANCHES_NEWINST}' configs/conf-old.json"
-        sh "mv overview.html overview-old-libs-oldinst.html"
-        sh "./report.py --branches='${env.GITBRANCHES_NEWINST}' configs/conf-nonstandard.json"
-        sh "mv overview.html overview-nonstandard-libs-oldinst.html"
 
         sh "./report.py --branches='${env.GITBRANCHES_FMI}' configs/conf.json"
         sh "mv overview.html overview-fmi.html"
@@ -903,7 +876,8 @@ def buildsWithCMake(branch) {
   * @param branch:              OpenModelica branch to test. Will checkout the branch and build omc from it.
   * @param name:                Unique name of the library test. Passed to test.py via flag `--branch`.
   *                             Also used for stashing omc and uploading results to https://test.openmodelica.org.
-  * @param extraFlags:          Additional compiler flags passed to test.py via flag `--extraflags`.
+  * @param extraFlags:          omc scripting command, or a list of them, run before each model. Each one is
+  *                             passed to test.py in its own flag `--extraflags`.
   * @param omsHash:             OMSimulator SHA.
   * @param omcompiler:          Checkout old OMCompiler submodule. Should be `false` nowadays.
   * @param extrasimflags:       Additional simulation flags passed to test.py via flag `--extrasimflags`.
@@ -1012,6 +986,7 @@ def runRegressiontest(branch, name, extraFlags, omsHash, omcompiler, extrasimfla
   def simulators = fmiSimulators ?: []
   FMI_TESTING_FLAG = ""
   SOLVER_FLAG = (solvers ?: []).collect { " --solver=${it}" }.join('')
+  def extraFlagsArgs = (extraFlags instanceof List ? extraFlags : [extraFlags]).collect { " --extraflags='${it}'" }.join('')
   def omsSimulators = simulators.findAll { it.startsWith('OMSimulator') }
   if (omsSimulators && omsHash) {
     // In the image rather than on the node: test.py runs this binary from inside it, and one built
@@ -1308,7 +1283,7 @@ def runRegressiontest(branch, name, extraFlags, omsHash, omcompiler, extrasimfla
     ${cgroupReport}
     cd OpenModelicaLibraryTesting
     # Force /usr/bin/omc as being used for generating the mos-files. Ensures consistent behavior among all tested OMC versions
-    PYTHONUNBUFFERED=1 stdbuf -oL -eL time ./test.py --ompython_omhome="${verifierHome(name)}" ${FMI_TESTING_FLAG}${SOLVER_FLAG} --extraflags='${extraFlags}' --extrasimflags='${extrasimflags}' ${testFlags} --branch="${name}" --output="libraries.openmodelica.org:/var/www/libraries.openmodelica.org/branches/${name}/" --libraries='${libraryPath}/.openmodelica/libraries/'  --jobs=${jobs} ${libs_config_file} ${params.OLDLIBS ? "configs/conf-old.json configs/conf-nonstandard.json" : ""} || (killall omc ; false) || exit 1
+    PYTHONUNBUFFERED=1 stdbuf -oL -eL time ./test.py --ompython_omhome="${verifierHome(name)}" ${FMI_TESTING_FLAG}${SOLVER_FLAG}${extraFlagsArgs} --extrasimflags='${extrasimflags}' ${testFlags} --branch="${name}" --output="libraries.openmodelica.org:/var/www/libraries.openmodelica.org/branches/${name}/" --libraries='${libraryPath}/.openmodelica/libraries/'  --jobs=${jobs} ${libs_config_file} ${params.OLDLIBS ? "configs/conf-old.json configs/conf-nonstandard.json" : ""} || (killall omc ; false) || exit 1
     """)
     sh 'date'
   }

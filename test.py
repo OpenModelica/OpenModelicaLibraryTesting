@@ -30,7 +30,7 @@ parser.add_argument('--fmuType', default='me', help="FMU type: 'me' for Model Ex
 parser.add_argument('--output', default='')
 parser.add_argument('--docker', default='')
 parser.add_argument('--libraries', help="Directory omc will search in to load system libraries/libraries to test.", default='')
-parser.add_argument('--extraflags', default='')
+parser.add_argument('--extraflags', action='append', default=[], help="omc scripting command to run before each model, e.g. 'setCommandLineOptions(\"--daeMode=true\")'. Repeat it for several commands.")
 parser.add_argument('--extrasimflags', default='')
 parser.add_argument('--ompython_omhome', default='')
 parser.add_argument('--noclean', action="store_true", default=False)
@@ -74,7 +74,7 @@ else:
 n_jobs = int(args.jobs)
 clean = not args.noclean
 runverbose = args.verbose
-extraflags = args.extraflags
+extraflags = [f for f in args.extraflags if f]
 extrasimflags = " ".join(f for f in (shared.solver(args.solverflags).get("simflags") if args.solverflags else "", args.extrasimflags) if f)
 ompython_omhome = args.ompython_omhome
 fmisimulators = shared.parseFmiSimulators(args.fmisimulator)
@@ -522,9 +522,7 @@ except subprocess.CalledProcessError:
 
 sys.stdout.flush()
 
-defaultCustomCommands = []
-if extraflags:
-  defaultCustomCommands += [extraflags]
+defaultCustomCommands = list(extraflags)
 
 def testHelloWorld(cmd):
   with open("HelloWorld.mos") as fin:
