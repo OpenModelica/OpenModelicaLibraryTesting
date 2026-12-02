@@ -359,7 +359,7 @@ knows `version="2.0+3.0"`, which is v1.28 and later.
 OMSimulator cannot run these FMUs as FMI 3.0 yet
 ([OMSimulator#1694](https://github.com/OpenModelica/OMSimulator/issues/1694)).
 
-In Jenkins, `fmi_v1_26`, `fmi_v1_27`, `fmi_v1_28` and `fmi_master` each run
+In Jenkins, `fmi_v1_27`, `fmi_v1_28` and `fmi_master` each run
 this job for their branch, with all four FMI 2.0 simulators; `fmi_master` also
 runs `fmpy-fmi3-cs-cvode`.
 
