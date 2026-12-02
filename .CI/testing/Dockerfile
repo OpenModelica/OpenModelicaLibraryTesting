@@ -16,12 +16,12 @@ FROM docker.openmodelica.org/build-deps:ubuntu-26.04-rust
 # libnetcdf-dev is used by NcDataReader2 (AixLib, BuildingSystems): the library ships
 # libncDataReader2.a, whose netCDF calls are only resolvable with the -dev package.
 # Python 3.8 and 3.12 are used by Buildings
-# autoconf/automake/libtool and omniORB build the maintenance branches: master builds with cmake,
-# while v1.26 and v1.27 still go through `autoreconf && ./configure --with-omniORB`. The base image
+# autoconf/automake/libtool and omniORB build v1.26 and v1.27, which still go through
+# `autoreconf && ./configure --with-omniORB`: master and v1.28 build with cmake. The base image
 # carries what the cmake build needs, which is not quite the same set.
 # Boost is one of the differences: master dropped it (OpenModelica#17057) and so did the base
-# image's `apt-get build-dep openmodelica` (OpenModelicaBuildScripts#80), but the maintenance
-# branches still include it in ParModelica/auto (chrono, graph) and link it in the C++ runtime
+# image's `apt-get build-dep openmodelica` (OpenModelicaBuildScripts#80), but v1.26 and v1.27
+# still include it in ParModelica/auto (chrono, graph) and link it in the C++ runtime
 # (filesystem, system, serialization, program_options, log, thread).
 RUN export DEBIAN_FRONTEND=noninteractive \
   && apt-get update \
