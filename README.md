@@ -202,7 +202,8 @@ Options:
   a report behind a login or on a private network needs its own copy
   (see [below](#plotting-failed-verifications-in-a-private-report)).
 - `--libraries=~/.openmodelica/libraries/`: Location of Modelica libraries
-- `--extraflags=''`: Extra compiler flags.
+- `--extraflags=''`: omc scripting command to run before each model, e.g.
+  `'setCommandLineOptions("--daeMode=true")'`. Repeat it for several commands.
 - `--extrasimflags=''`: Extra simulation flags.
 - `--ompython_omhome=''`: Path to OpenModelica for OMPython (can be different to
                           the OM running the tests)
