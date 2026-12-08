@@ -968,6 +968,9 @@ try:
         fp.write(simres.get("messages") or "")
       writeResultAndExit(0)
   else:
+    # With -n=1, --simCodeTarget=cranelift compiles in translateModel on the
+    # build-model clock: that is compile time too.
+    start -= max(0.0, buildmodel)
     if isWin:
       res = checkOutputTimeout("\"%s\\share\\omc\\scripts\\Compile.bat\" %s gcc %s parallel dynamic 24 0" % (conf["omhome"], conf["fileName"], msysEnvironment), conf["ulimitOmc"], conf)
     else:
