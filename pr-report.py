@@ -17,7 +17,7 @@ from omcommon import friendlyStr, multiple_replace
 
 parser = argparse.ArgumentParser(description='OpenModelica library testing pull request report')
 parser.add_argument('pullrequest', help='the pull request number, or its branch name pr/<N>')
-parser.add_argument('--baseline', default="wasm-jit", help='the branch the pull request is compared against; master for a run with the C target')
+parser.add_argument('--baseline', default="wasm-jit", help='the branch the pull request is compared against; master for a run with the C or cranelift target')
 parser.add_argument('--date', type=int, default=0, help='the pull request run to report on (default: its newest)')
 parser.add_argument('--baselinedate', type=int, default=0, help='the baseline run to compare against (default: its newest)')
 parser.add_argument('--baseurl', default="http://libraries.openmodelica.org/branches")

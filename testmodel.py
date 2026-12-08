@@ -554,7 +554,7 @@ sys.excepthook = uncaughtException
 with open(errFile, 'a+') as fp:
   fp.write("Running: %s\n" % " ".join(sys.argv))
 
-if conf["simCodeTarget"] not in ["Cpp","C","C+Rust","wasm-jit"]:
+if conf["simCodeTarget"] not in ["Cpp","C","C+Rust","cranelift","wasm-jit"]:
   with open(errFile, 'a+') as fp:
     fp.write("Unknown simCodeTarget in %s" % conf["simCodeTarget"])
   writeResultAndExit(1)
@@ -571,9 +571,9 @@ useSimulate = isWasmJit and conf.get("noBuildModel") and not conf.get("fmi") and
 # --coldhot: simulate again in the same session, where the module is already
 # compiled, and report that run instead
 useColdHot = isWasmJit and conf.get("coldHot") and not conf.get("fmi") and not useWasmFmu
-if isWasmJit and conf.get("fmi"):
+if conf["simCodeTarget"] in ("cranelift","wasm-jit") and conf.get("fmi"):
   with open(errFile, 'a+') as fp:
-    fp.write("FMI export is not supported for simCodeTarget=wasm-jit")
+    fp.write("FMI export is not supported for simCodeTarget=%s" % conf["simCodeTarget"])
   writeResultAndExit(0)
 if conf["simCodeTarget"]=="Cpp" and not conf["haveCppRuntime"]:
   with open(errFile, 'a+') as fp:
@@ -775,7 +775,7 @@ def compiledInDaeMode():
 
 # The runtimes integrate a --daeMode model only with IDA, so -s=ida is the last -s
 # of every run of one, whatever the annotation, the job or the solver asks for.
-daeMode = conf["simCodeTarget"] in ("C","C+Rust","wasm-jit") and compiledInDaeMode()
+daeMode = conf["simCodeTarget"] in ("C","C+Rust","cranelift","wasm-jit") and compiledInDaeMode()
 daeModeSimFlags = "-s=ida" if daeMode else ""
 
 annotationSimFlags=""
@@ -785,7 +785,7 @@ try:
 except:
   # omc answers nothing when the call fails, and nothing else reads the buffer.
   raise Exception("%s failed:\n%s" % (cmd, omc.sendExpression("getErrorString()", parsed = False)))
-if conf["simCodeTarget"] in ("C","C+Rust","wasm-jit") and sendExpressionOldOrNew('classAnnotationExists(%s, __OpenModelica_simulationFlags)' % conf["modelName"]):
+if conf["simCodeTarget"] in ("C","C+Rust","cranelift","wasm-jit") and sendExpressionOldOrNew('classAnnotationExists(%s, __OpenModelica_simulationFlags)' % conf["modelName"]):
   for flag in sendExpressionOldOrNew('getAnnotationNamedModifiers(%s,"__OpenModelica_simulationFlags")' % conf["modelName"]):
     if flag=="The searched annotation name not found":
       # Old, stupid API
@@ -1173,7 +1173,7 @@ def simulateExecutable(name, solverFlags, resFile, simFile):
   # sparsity patterns are all read from the build directory, not from here.
   setupArgument = "-inputPath=.." if runDir else ""
   cmd = inRunnerDir(runDir, " ".join(x for x in (exe, annotationSimFlags, conf["simFlags"], emit_protected,
-                             "-lv LOG_STATS" if conf["simCodeTarget"] in ("C","C+Rust") else "",
+                             "-lv LOG_STATS" if conf["simCodeTarget"] in ("C","C+Rust","cranelift") else "",
                              setupArgument, resultArgument, solverFlags, daeModeSimFlags) if x.strip()))
   with open(simFile,"w") as fp:
     fp.write("Environment - simulationEnvironment:\n")

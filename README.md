@@ -477,6 +477,20 @@ master differs in the simulation runtime and nothing else.
 
 The Jenkins job lists it as a column of the default overview.html.
 
+### Native code with Cranelift
+
+`--simCodeTarget=cranelift` compiles the model to native object files in omc,
+with no C compiler for the generated code, and links them with
+`libSimulationRuntimeC`. A run against master differs in the code generator
+and nothing else.
+
+```bash
+./test.py --branch=cranelift --extraflags='--simCodeTarget=cranelift' configs/myConf.json
+./report.py --branches="master cranelift"
+```
+
+In Jenkins it is a `pull_request_target`; no branch job runs it.
+
 ### One build, several solvers
 
 Which solver integrates a model is a simulation flag, so testing another one
@@ -521,7 +535,8 @@ job that builds every model once and simulates it with each.
 
 A branch is tested against its own previous run, which says what broke *after* a
 change was merged. A pull request can be tested before that, against the newest
-run of `wasm-jit`, or of `master` when it is simulated with the C target.
+run of `wasm-jit`, or of `master` when it is simulated with the C or the
+cranelift target.
 
 In Jenkins, set the **`pull_request`** parameter to the pull request number and
 start the job; `pull_request_target` says which `--simCodeTarget` it is
@@ -550,7 +565,7 @@ keeps the directory part of its name - `maintenance/v1.27` is tested as `v1.27`.
 The report compares that run against the newest run of `wasm-jit`:
 
 ```bash
-./pr-report.py <N>                 # --baseline=wasm-jit by default; master for C
+./pr-report.py <N>                 # --baseline=wasm-jit by default; master for C and cranelift
 ```
 
 It writes `history/pr/<N>/<baseline run>..<pull request run>.html`, the same
