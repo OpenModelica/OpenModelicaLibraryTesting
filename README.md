@@ -493,42 +493,42 @@ In Jenkins it is a `pull_request_target`; no branch job runs it.
 
 ### OMBackend.jl
 
-`--omjulia` translates and simulates every model with
+`--ombackend` translates and simulates every model with
 [OMBackend.jl](https://github.com/OpenModelica/OMBackend.jl) instead of omc's
-backend. omc's frontend still instantiates the model: OMBackend.jl reads the
-flat model through OMCompiler.jl, which loads `libOpenModelicaCompiler` into
-Julia. That library is only built by the Rust port of omc, so the omc that
-`test.py` runs (`OPENMODELICAHOME`) must be built with `-DOM_OMC_ENABLE_RUST=ON`.
+backend. omc's frontend still instantiates the model, inside Julia:
+OMCompiler.jl loads `libOpenModelicaCompiler`, reads the flat model and lowers
+it to OMBackend.jl's OMJLIR. That library is only built by the Rust port of
+omc, which the master jobs build.
 
-[omjulia/setup.jl](omjulia/setup.jl) prepares a directory with the OMJL
-packages, a Julia environment and a depot; it needs Julia 1.13 and the
-OMCompiler.jl of the OpenModelica checkout omc was built from. The packages are
-the commits [OM.jl](https://github.com/JKRT/OM.jl) pins as submodules, which
-are known to work together; `--ombackend` takes another OMBackend.jl branch,
-tag or commit. With `--omhome`
-and `--libraries` (a directory holding Modelica 4.1.0) it also compiles a
-sysimage from the MSL examples of [omjulia/workload.jl](omjulia/workload.jl),
-which `test.py` then starts Julia with: without it, every model spends about a
-minute loading OMBackend.jl and compiling its code.
+[ombackend/setup.jl](ombackend/setup.jl) prepares a directory with a Julia
+environment and a depot. It needs Julia 1.13 and the OMCompiler.jl of the
+OpenModelica checkout omc was built from. OMBackend.jl is a dependency of
+OMCompiler.jl and comes from the General registry, at the newest release its
+`[compat]` admits; `--rev` takes an OMBackend.jl branch, tag or commit instead.
+With `--omhome` and `--libraries` (a directory holding Modelica 4.1.0) it also
+compiles a sysimage from the MSL examples of
+[ombackend/workload.jl](ombackend/workload.jl), which `test.py` then starts
+Julia with: without it, every model spends about a minute loading OMBackend.jl
+and compiling its code.
 
 ```bash
-JULIA_DEPOT_PATH=$HOME/omjulia/depot: julia omjulia/setup.jl \
+JULIA_DEPOT_PATH=$HOME/ombackend/depot: julia ombackend/setup.jl \
   --omhome=$OPENMODELICAHOME --libraries=$HOME/.openmodelica/libraries \
-  $HOME/omjulia /path/to/OpenModelica/OMCompiler/Compiler/OpenModelica.rs/OMCompiler.jl
-./test.py --branch=omjulia --omjulia=$HOME/omjulia configs/myConf.json
-./report.py --branches="master omjulia"
+  $HOME/ombackend /path/to/OpenModelica/OMCompiler/Compiler/OpenModelica.rs/OMCompiler.jl
+./test.py --branch=ombackend --ombackend=$HOME/ombackend configs/myConf.json
+./report.py --branches="master ombackend"
 ```
 
 Every model runs in a Julia process of its own,
-[omjulia/simulate.jl](omjulia/simulate.jl), which loads the files again,
-instantiates, lowers, translates and simulates the model, and writes the
-variables of the reference to a CSV result file. The report columns are the
-phases of that process: frontend is omc's instantiation, backend the lowering
-to OMJLIR and its passes, simcode OMBackend.jl's translation including the
-generated code, and the simulation includes Julia compiling that code. Loading
-Julia and OMBackend.jl is in no column; the `.sim` file has it. The version of
-OMBackend.jl is part of the library version, so a new commit tests the
-libraries again.
+[ombackend/simulate.jl](ombackend/simulate.jl), which loads the files again,
+instantiates the model (`OMCompiler.instantiate`), translates it
+(`OMCompiler.translate`) and simulates it (`OMBackend.simulate`), and writes
+the variables of the reference to a CSV result file. The report columns are
+the phases of that process: frontend is omc's instantiation, backend the whole
+translation (the lowering, OMBackend.jl's passes and its code generation), and
+the simulation includes Julia compiling the generated code. Loading Julia and
+OMBackend.jl is in no column; the `.sim` file has it. The OMBackend.jl version
+is part of the library version, so a new release tests the libraries again.
 
 ### One build, several solvers
 

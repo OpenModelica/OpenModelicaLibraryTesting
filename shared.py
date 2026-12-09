@@ -46,15 +46,15 @@ def diffSimulationResultsOptions(conf):
   opts.append(("tube", tube))
   return opts
 
-def omjuliaCommand(julia, directory, *args):
-  """omjulia/simulate.jl run in the environment omjulia/setup.jl prepared in that directory."""
+def ombackendCommand(julia, directory, *args):
+  """ombackend/simulate.jl run in the environment ombackend/setup.jl prepared in that directory."""
   sysimage = [f for f in glob.glob(os.path.join(directory, "sysimage.*")) if not f.endswith(".key")]
   return [julia, "--project=%s" % os.path.join(directory, "environment"), "--startup-file=no", "--history-file=no",
           # Never precompile: thousands of parallel processes would queue to write the same depot.
           "--compiled-modules=existing", "--threads=1"] + ["--sysimage=%s" % f for f in sysimage] + \
-         [os.path.join(os.path.dirname(os.path.abspath(__file__)), "omjulia", "simulate.jl")] + list(args)
+         [os.path.join(os.path.dirname(os.path.abspath(__file__)), "ombackend", "simulate.jl")] + list(args)
 
-def omjuliaEnvironment(directory):
+def ombackendEnvironment(directory):
   # The trailing separator keeps Julia's own depots, which hold the precompiled standard library.
   return {"JULIA_DEPOT_PATH": os.path.join(directory, "depot") + os.pathsep}
 

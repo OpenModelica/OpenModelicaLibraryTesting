@@ -1,8 +1,8 @@
-#= Translates and simulates one model with OMBackend.jl, reading the flat model of omc's
-   frontend through OMCompiler.jl: what simulate.jl runs for each model, and workload.jl for
-   the models the sysimage is compiled with. =#
+#= Translates and simulates one model with OMBackend.jl: omc's frontend instantiates it inside
+   Julia and OMCompiler.jl lowers the flat model to OMBackend's OMJLIR. What simulate.jl runs for
+   each model, and workload.jl for the models the sysimage is compiled with. =#
 
-import JSON, Logging, OMBackend, OMCompiler
+import JSON, Logging, OMBackend, OMCompiler, SciMLBase
 
 struct PhaseFailed <: Exception
   phase::String
@@ -83,7 +83,7 @@ end
 function solverValues(sol, name::String)::Union{Nothing, Vector{Float64}}
   local vals = Logging.with_logger(Logging.NullLogger()) do
     try
-      OMBackend.getVariableValues(sol, name)
+      OMBackend.variableValues(sol, name)
     catch
       nothing
     end
@@ -151,13 +151,15 @@ function runModel(r::Run)
       evaluate(cmd)
     end
   end
-  local (flat, functions) = phase(() -> OMCompiler.instantiate(req["model"]), r, "frontend")
-  local model = phase(() -> OMBackend.lowerOMCFlatModel(flat, functions), r, "backend")
-  local name = phase(() -> first(OMBackend.translate(model)), r, "simcode")
-  local SciMLBase = OMBackend.Runtime.ModelingToolkit.SciMLBase
+  #= The classes are loaded: instantiate only names the model. omc scalarizes it (instantiate's
+     default); translate gives OMBackend's array code where it takes the model, else its scalar
+     code. =#
+  local fm = phase(() -> OMCompiler.instantiate(req["model"]), r, "frontend")
+  #= The lowering, OMBackend's passes and its code generation: one call, OMBackend.translate. =#
+  phase(() -> OMCompiler.translate(fm), r, "translate")
   local sol = phase(r, "sim") do
-    local s = OMBackend.simulateModel(name; tspan = (Float64(req["startTime"]), Float64(req["stopTime"])),
-                                      reltol = Float64(req["tolerance"]))
+    local s = OMBackend.simulate(fm.name; tspan = (Float64(req["startTime"]), Float64(req["stopTime"])),
+                                 reltol = Float64(req["tolerance"]))
     s isa SciMLBase.AbstractODESolution || error("No result file for a $(typeof(s))")
     println("Solver: ", s.retcode, " at t = ", last(s.t), " after ", length(s.t), " points")
     SciMLBase.successful_retcode(s) || error("The solver stopped: $(s.retcode)")
