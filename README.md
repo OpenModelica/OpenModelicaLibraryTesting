@@ -508,8 +508,8 @@ OMCompiler.jl and comes from the General registry, at the newest release its
 With `--omhome` and `--libraries` (a directory holding Modelica 4.1.0) it also
 compiles a sysimage from the MSL examples of
 [omjuliabackend/workload.jl](omjuliabackend/workload.jl), which `test.py` then starts
-Julia with: without it, every model spends about a minute loading OMBackend.jl
-and compiling its code.
+Julia with: without it, every model loads OMBackend.jl and compiles its code
+itself.
 
 ```bash
 JULIA_DEPOT_PATH=$HOME/omjuliabackend/depot: julia omjuliabackend/setup.jl \
