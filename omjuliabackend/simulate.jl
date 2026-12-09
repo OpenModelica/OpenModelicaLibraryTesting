@@ -1,6 +1,6 @@
 #= testmodel.py runs this for every model, in a process of its own:
 
-     julia --project=<dir>/environment ombackend/simulate.jl <request>.json
+     julia --project=<dir>/environment omjuliabackend/simulate.jl <request>.json
 
    `--version` prints the versions instead. =#
 

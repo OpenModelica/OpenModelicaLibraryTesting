@@ -1,13 +1,13 @@
-#= The Julia environment the ombackend target simulates in: OMCompiler.jl from the OpenModelica
+#= The Julia environment the omjuliabackend target simulates in: OMCompiler.jl from the OpenModelica
    checkout the tested omc was built from, and OMBackend.jl, its dependency, at the newest release
    in the General registry that OMCompiler.jl's [compat] admits. --rev takes a branch, tag or
    commit of OMBackend.jl instead; it has to satisfy that [compat] too.
 
-     JULIA_DEPOT_PATH=<dir>/depot: julia ombackend/setup.jl [--rev=<ref>]
+     JULIA_DEPOT_PATH=<dir>/depot: julia omjuliabackend/setup.jl [--rev=<ref>]
          [--omhome=<omc installation> --libraries=<directory>] <dir> <OMCompiler.jl>
 
    <dir> keeps the environment (environment/) and the depot, so a later run only updates them.
-   test.py --ombackend=<dir> then runs every model in it.
+   test.py --omjuliabackend=<dir> then runs every model in it.
 
    With --omhome and --libraries (holding Modelica 4.1.0), it also compiles <dir>/sysimage.so
    from the models of workload.jl. Julia then starts with OMBackend.jl loaded and much of it
@@ -21,7 +21,7 @@ for a in ARGS
   m === nothing ? push!(POSITIONAL, a) : (OPTIONS[m[1]] = m[2])
 end
 if length(POSITIONAL) != 2 || haskey(OPTIONS, "omhome") != haskey(OPTIONS, "libraries")
-  println(stderr, "usage: julia ombackend/setup.jl [--rev=<ref>] [--omhome=<dir> --libraries=<dir>] <dir> <OMCompiler.jl>")
+  println(stderr, "usage: julia omjuliabackend/setup.jl [--rev=<ref>] [--omhome=<dir> --libraries=<dir>] <dir> <OMCompiler.jl>")
   exit(2)
 end
 
@@ -84,9 +84,9 @@ const JULIA = joinpath(Sys.BINDIR, Base.julia_exename())
 
 const BUILD_SYSIMAGE = """
 import PackageCompiler
-PackageCompiler.create_sysimage(["OMBackend", "OMCompiler", "JSON", "SciMLBase"]; project = ENV["OMBACKEND_ENVIRONMENT"],
-                                sysimage_path = ENV["OMBACKEND_SYSIMAGE"],
-                                precompile_execution_file = ENV["OMBACKEND_WORKLOAD"])
+PackageCompiler.create_sysimage(["OMBackend", "OMCompiler", "JSON", "SciMLBase"]; project = ENV["OMJULIABACKEND_ENVIRONMENT"],
+                                sysimage_path = ENV["OMJULIABACKEND_SYSIMAGE"],
+                                precompile_execution_file = ENV["OMJULIABACKEND_WORKLOAD"])
 """
 
 function buildSysimage(key::String, omhome::String, libraries::String)
@@ -95,9 +95,9 @@ function buildSysimage(key::String, omhome::String, libraries::String)
   Pkg.add("PackageCompiler")
   local new = joinpath(DIR, "sysimage-new." * Libdl.dlext)
   local cmd = addenv(`$JULIA --startup-file=no --project=$compiler -e $BUILD_SYSIMAGE`,
-                     "OMBACKEND_ENVIRONMENT" => ENVIRONMENT, "OMBACKEND_SYSIMAGE" => new,
-                     "OMBACKEND_WORKLOAD" => joinpath(@__DIR__, "workload.jl"),
-                     "OMBACKEND_OMHOME" => abspath(omhome), "OMBACKEND_LIBRARIES" => abspath(libraries))
+                     "OMJULIABACKEND_ENVIRONMENT" => ENVIRONMENT, "OMJULIABACKEND_SYSIMAGE" => new,
+                     "OMJULIABACKEND_WORKLOAD" => joinpath(@__DIR__, "workload.jl"),
+                     "OMJULIABACKEND_OMHOME" => abspath(omhome), "OMJULIABACKEND_LIBRARIES" => abspath(libraries))
   #= Without one every model only starts slower, so a failure is not the end of the job. =#
   if success(pipeline(cmd; stdout, stderr))
     mv(new, SYSIMAGE; force = true)

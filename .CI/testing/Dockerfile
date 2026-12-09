@@ -37,8 +37,8 @@ RUN export DEBIAN_FRONTEND=noninteractive \
   && apt-get clean \
   && rm -rf /var/lib/apt/lists/*
 
-# Julia for the ombackend job, which simulates with OMBackend.jl. Its packages are not in the image:
-# ombackend/setup.jl puts them in a depot under ~/saved_omc, next to the omc they are built against.
+# Julia for the omjuliabackend job, which simulates with OMBackend.jl. Its packages are not in the image:
+# omjuliabackend/setup.jl puts them in a depot under ~/saved_omc, next to the omc they are built against.
 ARG JULIA_VERSION=1.13.3
 ARG JULIA_SHA256=5c61cb4b40332cb5a3504e7779e2f5dac093caa4a1116ded19f01413f85c63e4
 RUN curl -fsSL -o /tmp/julia.tar.gz \

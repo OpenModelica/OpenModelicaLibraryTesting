@@ -1,5 +1,5 @@
 #= What setup.jl compiles the sysimage with: MSL examples through the same code as every
-   tested model. OMBACKEND_OMHOME is the omc to use and OMBACKEND_LIBRARIES a directory holding
+   tested model. OMJULIABACKEND_OMHOME is the omc to use and OMJULIABACKEND_LIBRARIES a directory holding
    Modelica 4.1.0. =#
 
 include(joinpath(@__DIR__, "run.jl"))
@@ -18,7 +18,7 @@ for (model, stopTime, variables) in MODELS
   local dir = mktempdir()
   local request = joinpath(dir, "request.json")
   write(request, JSON.json(Dict(
-    "omhome" => ENV["OMBACKEND_OMHOME"], "modelicaPath" => ENV["OMBACKEND_LIBRARIES"], "loadFiles" => String[],
+    "omhome" => ENV["OMJULIABACKEND_OMHOME"], "modelicaPath" => ENV["OMJULIABACKEND_LIBRARIES"], "loadFiles" => String[],
     "commands" => ["loadModel(Modelica, {\"4.1.0\"})"], "model" => model, "startTime" => 0.0,
     "stopTime" => stopTime, "tolerance" => 1e-6, "numberOfIntervals" => 500, "variables" => variables,
     "resultFile" => joinpath(dir, "result.csv"), "statsFile" => joinpath(dir, "stats.json"))))

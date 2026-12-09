@@ -29,7 +29,7 @@
     `wasm-jit-me` and `wasm-jit-cs` come from a second job that exports each
     model once as a wasm FMU and drives that one FMU through its FMI 3.0 Model
     Exchange and Co-Simulation interfaces
-  - [ombackend](https://libraries.openmodelica.org/branches/overview-ombackend.html):
+  - [omjuliabackend](https://libraries.openmodelica.org/branches/overview-omjuliabackend.html):
     translation and simulation with
     [OMBackend.jl](https://github.com/OpenModelica/OMBackend.jl), from the flat
     model of omc's frontend, against master

@@ -493,34 +493,34 @@ In Jenkins it is a `pull_request_target`; no branch job runs it.
 
 ### OMBackend.jl
 
-`--ombackend` translates and simulates every model with
+`--omjuliabackend` translates and simulates every model with
 [OMBackend.jl](https://github.com/OpenModelica/OMBackend.jl) instead of omc's
 backend. omc's frontend still instantiates the model, inside Julia:
 OMCompiler.jl loads `libOpenModelicaCompiler`, reads the flat model and lowers
 it to OMBackend.jl's OMJLIR. That library is only built by the Rust port of
 omc, which the master jobs build.
 
-[ombackend/setup.jl](ombackend/setup.jl) prepares a directory with a Julia
+[omjuliabackend/setup.jl](omjuliabackend/setup.jl) prepares a directory with a Julia
 environment and a depot. It needs Julia 1.13 and the OMCompiler.jl of the
 OpenModelica checkout omc was built from. OMBackend.jl is a dependency of
 OMCompiler.jl and comes from the General registry, at the newest release its
 `[compat]` admits; `--rev` takes an OMBackend.jl branch, tag or commit instead.
 With `--omhome` and `--libraries` (a directory holding Modelica 4.1.0) it also
 compiles a sysimage from the MSL examples of
-[ombackend/workload.jl](ombackend/workload.jl), which `test.py` then starts
+[omjuliabackend/workload.jl](omjuliabackend/workload.jl), which `test.py` then starts
 Julia with: without it, every model spends about a minute loading OMBackend.jl
 and compiling its code.
 
 ```bash
-JULIA_DEPOT_PATH=$HOME/ombackend/depot: julia ombackend/setup.jl \
+JULIA_DEPOT_PATH=$HOME/omjuliabackend/depot: julia omjuliabackend/setup.jl \
   --omhome=$OPENMODELICAHOME --libraries=$HOME/.openmodelica/libraries \
-  $HOME/ombackend /path/to/OpenModelica/OMCompiler/Compiler/OpenModelica.rs/OMCompiler.jl
-./test.py --branch=ombackend --ombackend=$HOME/ombackend configs/myConf.json
-./report.py --branches="master ombackend"
+  $HOME/omjuliabackend /path/to/OpenModelica/OMCompiler/Compiler/OpenModelica.rs/OMCompiler.jl
+./test.py --branch=omjuliabackend --omjuliabackend=$HOME/omjuliabackend configs/myConf.json
+./report.py --branches="master omjuliabackend"
 ```
 
 Every model runs in a Julia process of its own,
-[ombackend/simulate.jl](ombackend/simulate.jl), which loads the files again,
+[omjuliabackend/simulate.jl](omjuliabackend/simulate.jl), which loads the files again,
 instantiates the model (`OMCompiler.instantiate`), translates it
 (`OMCompiler.translate`) and simulates it (`OMBackend.simulate`), and writes
 the variables of the reference to a CSV result file. The report columns are
