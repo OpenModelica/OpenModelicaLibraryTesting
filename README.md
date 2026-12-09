@@ -529,7 +529,15 @@ OMBackend.jl gets array equations instead of rolling scalars back up. A model
 that no array route of OMBackend.jl takes is instantiated again with omc
 scalarizing; the statistics line in the `.err` file says which of the two
 (`"arrays"`) and why (`"arraysFailed"`), and the frontend and backend columns
-include both tries. The report columns are
+include both tries.
+
+With `--coldhot`, as for wasm-jit, every model is translated and simulated twice
+in its Julia process and the report keeps the second (hot) run's times. The
+second run reuses nothing OMBackend.jl kept of the model
+(`OMBackend.clearCaches!`, `simulate(...; overwriteCache = true)`), only what
+Julia compiled, so cold minus hot is what each process spends compiling
+OMBackend.jl and its dependencies: what a sysimage or a worker kept between
+models would save. `test.py` prints both times per model at the end. The report columns are
 the phases of that process: frontend is omc's instantiation, backend the whole
 translation (the lowering, OMBackend.jl's passes and its code generation), and
 the simulation includes Julia compiling the generated code. Loading Julia and

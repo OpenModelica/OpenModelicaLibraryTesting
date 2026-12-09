@@ -46,12 +46,16 @@ def diffSimulationResultsOptions(conf):
   opts.append(("tube", tube))
   return opts
 
-def omJuliaBackendCommand(julia, directory, *args):
-  """omjuliabackend/simulate.jl run in the environment omjuliabackend/setup.jl prepared in that directory."""
+def omJuliaBackendCommand(julia, directory, *args, memoryLimitKB=None):
+  """omjuliabackend/simulate.jl run in the environment omjuliabackend/setup.jl prepared in that directory.
+
+  memoryLimitKB is the ulimit -v the process runs under: Julia's GC is told to keep its heap
+  within 80% of it, as testmodel.py caps omc's GC heap (GC_set_max_heap_size)."""
   sysimage = [f for f in glob.glob(os.path.join(directory, "sysimage.*")) if not f.endswith(".key")]
+  heapSizeHint = ["--heap-size-hint=%dK" % int(memoryLimitKB * 0.8)] if memoryLimitKB else []
   return [julia, "--project=%s" % os.path.join(directory, "environment"), "--startup-file=no", "--history-file=no",
           # Never precompile: thousands of parallel processes would queue to write the same depot.
-          "--compiled-modules=existing", "--threads=1"] + ["--sysimage=%s" % f for f in sysimage] + \
+          "--compiled-modules=existing", "--threads=1"] + heapSizeHint + ["--sysimage=%s" % f for f in sysimage] + \
          [os.path.join(os.path.dirname(os.path.abspath(__file__)), "omjuliabackend", "simulate.jl")] + list(args)
 
 def omJuliaBackendEnvironment(directory):

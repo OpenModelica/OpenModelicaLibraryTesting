@@ -827,10 +827,10 @@ def runOMJuliaBackend(timeout):
                "model": conf["modelName"], "startTime": startTime, "stopTime": stopTime, "tolerance": tolerance,
                "numberOfIntervals": numberOfIntervals, "variables": referenceVars,
                "resultFile": "" if outputFormat == "empty" else os.path.abspath("%s_res.%s" % (conf["fileName"], outputFormat)),
-               "statsFile": statsFile}, fp)
+               "statsFile": statsFile, "coldHot": bool(conf.get("coldHot"))}, fp)
   os.environ.update(shared.omJuliaBackendEnvironment(conf["omjuliabackend"]))
   os.environ["OMJL_LOG_DIR"] = os.path.abspath("omjl-logs")
-  cmd = " ".join(shlex.quote(a) for a in shared.omJuliaBackendCommand(conf["julia"], conf["omjuliabackend"], request))
+  cmd = " ".join(shlex.quote(a) for a in shared.omJuliaBackendCommand(conf["julia"], conf["omjuliabackend"], request, memoryLimitKB=conf.get("ulimitMemory")))
   with open(simFile, "w") as fp:
     fp.write("startTime=%g\nstopTime=%g\ntolerance=%g\nnumberOfIntervals=%d\nstepSize=%g\n" % (startTime,stopTime,tolerance,numberOfIntervals,stepSize))
     fp.write("OMBackend.jl: %s\n" % cmd)
@@ -849,6 +849,11 @@ def runOMJuliaBackend(timeout):
   if stats.get("running") in stats.get("startedAt", {}):
     # Added: a phase on its second try (with omc scalarizing) has the first one's time already.
     stats[stats["running"]] = stats.get(stats["running"], 0.0) + monotonic() - started - stats["startedAt"][stats["running"]]
+  # --coldhot, as for wasm-jit: a hot run killed by the timeout keeps the cold run's times and
+  # result file (one that failed, simulate.jl keeps them itself).
+  if stats.get("cold") is not None and stats.get("running"):
+    stats["hotFailed"] = "%s: killed" % stats.pop("running")
+    stats.update(stats["cold"])
   with open(errFile, 'a+') as fp:
     fp.write("OMBackend.jl: %s\n" % json.dumps(stats))
   return stats
@@ -910,7 +915,8 @@ elif useWasmFmu:
   timedPhase = "build"
 elif isOMJuliaBackend:
   cmd="omjuliabackend/simulate.jl"
-  timeout = conf["ulimitOmc"] + conf["ulimitExe"]
+  # --coldhot translates and simulates the model twice in the one process
+  timeout = (conf["ulimitOmc"] + conf["ulimitExe"]) * (2 if conf.get("coldHot") else 1)
   timedPhase = "frontend"
 elif useSimulate:
   cmd=simulateCmd(resimulate=False)
@@ -1292,6 +1298,11 @@ try:
       # whether the other runners of this FMU still get their turn.
       raise TimeoutError("%s failed to simulate the wasm FMU" % name)
   elif isOMJuliaBackend:
+    if simres.get("cold") is not None:
+      execstat["simcold"] = simres["cold"].get("sim")
+      if simres.get("hotFailed"):
+        with open(errFile, 'a+') as fp:
+          fp.write("The hot run failed (%s); keeping the cold times\n" % simres["hotFailed"])
     # The simulation ran with the translation; a result that was not written failed it too.
     if simres.get("failed") or simres.get("running"):
       execstat["sim"] = simElapsed()

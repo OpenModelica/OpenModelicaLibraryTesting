@@ -141,27 +141,18 @@ function writeResult(r::Run, sol, file::String, names::Vector{String})
   r.stats["variables"] = length(written)
 end
 
-function runModel(r::Run)
+#= Instantiates, translates and simulates the model, the classes loaded. omc keeps its arrays
+   (scalarize = false: omc's debug flags -nfScalarize and vectorizeBindings, those of its new
+   backend), so OMBackend gets array variables and equations instead of rolling scalars back into
+   arrays. translate (the lowering, OMBackend's passes and its code generation) then gives
+   OMBackend's array code, or an error with OMBackend's reasons where no array route takes the
+   model. Such a model, or one omc cannot instantiate with its arrays kept, is instantiated again
+   with omc scalarizing; translate gives the array code where OMBackend rolls it up, else the
+   scalar code. stats "arrays" says which of the two the model was translated from,
+   "arraysFailed" why not the first. `overwriteCache`: simulate builds the problem again rather
+   than take the build OMBackend kept of the model. =#
+function translateAndSimulate(r::Run; overwriteCache::Bool = false)
   local req = r.request
-  phase(r, "parsing") do
-    startOMC(req["omhome"])
-    evaluate("setModelicaPath(\"$(escape_string(req["modelicaPath"]))\")")
-    for f in req["loadFiles"]
-      evaluate("loadFile(\"$(escape_string(f))\", uses=false)") == "true" || error("Failed to load $f")
-    end
-    for cmd in req["commands"]
-      evaluate(cmd)
-    end
-  end
-  #= The classes are loaded: instantiate only names the model. omc keeps its arrays (scalarize =
-     false: omc's debug flags -nfScalarize and vectorizeBindings, those of its new backend), so
-     OMBackend gets array variables and equations instead of rolling scalars back into arrays.
-     translate (the lowering, OMBackend's passes and its code generation) then gives OMBackend's
-     array code, or an error with OMBackend's reasons where no array route takes the model. Such a
-     model, or one omc cannot instantiate with its arrays kept, is instantiated again with omc
-     scalarizing; translate gives the array code where OMBackend rolls it up, else the scalar code.
-     stats "arrays" says which of the two the model was translated from, "arraysFailed" why not the
-     first. =#
   local fm = try
     local kept = phase(() -> OMCompiler.instantiate(req["model"]; scalarize = false), r, "frontend")
     phase(() -> OMCompiler.translate(kept), r, "translate")
@@ -179,15 +170,56 @@ function runModel(r::Run)
     phase(() -> OMCompiler.translate(scalarized), r, "translate")
     scalarized
   end
-  local sol = phase(r, "sim") do
+  return phase(r, "sim") do
     local s = OMBackend.simulate(fm.name; tspan = (Float64(req["startTime"]), Float64(req["stopTime"])),
-                                 reltol = Float64(req["tolerance"]))
+                                 reltol = Float64(req["tolerance"]), overwriteCache)
     s isa SciMLBase.AbstractODESolution || error("No result file for a $(typeof(s))")
     println("Solver: ", s.retcode, " at t = ", last(s.t), " after ", length(s.t), " points")
     SciMLBase.successful_retcode(s) || error("The solver stopped: $(s.retcode)")
     s
   end
+end
+
+const TIMED_PHASES = ("frontend", "translate", "sim")
+
+function runModel(r::Run)
+  local req = r.request
+  phase(r, "parsing") do
+    startOMC(req["omhome"])
+    evaluate("setModelicaPath(\"$(escape_string(req["modelicaPath"]))\")")
+    for f in req["loadFiles"]
+      evaluate("loadFile(\"$(escape_string(f))\", uses=false)") == "true" || error("Failed to load $f")
+    end
+    for cmd in req["commands"]
+      evaluate(cmd)
+    end
+  end
+  local sol = translateAndSimulate(r)
   if !isempty(req["resultFile"])
     phase(() -> writeResult(r, sol, req["resultFile"], String.(req["variables"])), r, "result")
+  end
+  #= test.py --coldhot: the model once more in this process, with what Julia compiled for the first
+     run but nothing OMBackend kept of the model: clearCaches! drops its builds, generated code and
+     the Modelica functions it compiled, and simulate builds the problem again (overwriteCache).
+     The phase times are the second run's and "cold" has the first's: cold minus hot is what this
+     process spent compiling OMBackend, ModelingToolkit and OMCompiler.jl, which a warm process
+     (a sysimage, a worker kept between models) would not. The result file is the cold run's. As
+     for wasm-jit, a hot run that fails keeps the cold times ("hotFailed" says why). =#
+  if get(req, "coldHot", false)
+    local cold = Dict{String, Float64}(k => r.stats[k] for k in TIMED_PHASES if haskey(r.stats, k))
+    r.stats["cold"] = cold
+    foreach(k -> delete!(r.stats, k), TIMED_PHASES)
+    sol = nothing
+    OMBackend.clearCaches!()
+    println("Cold: ", JSON.json(cold), "; translating and simulating again, nothing of the model kept")
+    try
+      translateAndSimulate(r; overwriteCache = true)
+    catch e
+      e isa PhaseFailed || rethrow()
+      r.stats["hotFailed"] = e.phase * ": " * first(e.message, 2000)
+      delete!(r.stats, "failed")
+      merge!(r.stats, cold)
+      saveStats(r)
+    end
   end
 end
