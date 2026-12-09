@@ -141,6 +141,52 @@ function writeResult(r::Run, sol, file::String, names::Vector{String})
   r.stats["variables"] = length(written)
 end
 
+#= The reference signals as OMBackend's observedFilter: the variables it matches stay through
+   OMBackend's eliminations (a protected variable no equation reads, an alias of an array's
+   element: without a filter, OMBackend drops both) and can be read from the solution; the
+   observations it does not match are dropped, as the C target's variableFilter does. One anchored
+   pattern per name, on OMBackend's identifier: a dot may be an underscore (a_b), the subscripts
+   [1,2], [1][2] or none (an array kept whole), so the elements of one array share a pattern.
+   der(x) keeps x, whose derivative is the state's. No filter without names, or with more than
+   MAX_OBSERVED patterns, where matching every variable against each would cost more than it saves. =#
+const MAX_OBSERVED = 5000
+
+function observedFilter(names::Vector{String})::Union{Nothing, Vector{String}}
+  local patterns = unique(String[signalPattern(startswith(n, "der(") && endswith(n, ")") ? n[5:end-1] : n)
+                                 for n in names if n != "time"])
+  (isempty(patterns) || length(patterns) > MAX_OBSERVED) && return nothing
+  return patterns
+end
+
+function signalPattern(name::String)::String
+  local io = IOBuffer()
+  local depth = 0
+  local subscripts = false
+  print(io, "^")
+  for c in name
+    if c == '['
+      depth == 0 && !subscripts && print(io, "(\\[[^\\]]*\\])*")
+      depth += 1
+      subscripts = true
+      continue
+    elseif c == ']'
+      depth -= 1
+      continue
+    end
+    depth > 0 && continue
+    subscripts = false
+    if c == '.'
+      print(io, "[._]")
+    elseif c in "\\^\$|?*+(){}"
+      print(io, '\\', c)
+    else
+      print(io, c)
+    end
+  end
+  print(io, "\$")
+  return String(take!(io))
+end
+
 #= Instantiates, translates and simulates the model, the classes loaded. omc keeps its arrays
    (scalarize = false: omc's debug flags -nfScalarize and vectorizeBindings, those of its new
    backend), so OMBackend gets array variables and equations instead of rolling scalars back into
@@ -153,9 +199,10 @@ end
    than take the build OMBackend kept of the model. =#
 function translateAndSimulate(r::Run; overwriteCache::Bool = false)
   local req = r.request
+  local observed = observedFilter(String.(req["variables"]))
   local fm = try
     local kept = phase(() -> instantiate(req["model"]; scalarize = false), r, "frontend")
-    phase(() -> OMCompiler.translate(kept), r, "translate")
+    phase(() -> OMCompiler.translate(kept; observedFilter = observed), r, "translate")
     r.stats["arrays"] = true
     kept
   catch e
@@ -167,7 +214,7 @@ function translateAndSimulate(r::Run; overwriteCache::Bool = false)
     #= the failed translation is not what translate finds of the model =#
     OMBackend.forgetModel(req["model"])
     local scalarized = phase(() -> instantiate(req["model"]; scalarize = true), r, "frontend")
-    phase(() -> OMCompiler.translate(scalarized), r, "translate")
+    phase(() -> OMCompiler.translate(scalarized; observedFilter = observed), r, "translate")
     scalarized
   end
   return phase(r, "sim") do

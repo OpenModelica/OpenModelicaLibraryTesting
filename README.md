@@ -530,6 +530,10 @@ that no array route of OMBackend.jl takes is instantiated again with omc
 scalarizing; the statistics line in the `.err` file says which of the two
 (`"arrays"`) and why (`"arraysFailed"`), and the frontend and backend columns
 include both tries.
+The reference's variables go to `OMCompiler.translate` as OMBackend.jl's
+`observedFilter`: those keep through its eliminations (a protected variable
+nothing reads, an alias of an array element), and the other observations are
+dropped, as `variableFilter` does for the C target.
 
 With `--coldhot`, as for wasm-jit, every model is translated and simulated twice
 in its Julia process and the report keeps the second (hot) run's times. The
