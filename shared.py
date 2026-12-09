@@ -59,8 +59,11 @@ def omJuliaBackendCommand(julia, directory, *args, memoryLimitKB=None):
          [os.path.join(os.path.dirname(os.path.abspath(__file__)), "omjuliabackend", "simulate.jl")] + list(args)
 
 def omJuliaBackendEnvironment(directory):
+  """JULIA_DEPOT_PATH, and one BLAS thread: test.py runs a model per core, and a BLAS sized for the
+  whole machine in each of them oversubscribes it, as omc's -n=1 avoids for the other targets."""
   # The trailing separator keeps Julia's own depots, which hold the precompiled standard library.
-  return {"JULIA_DEPOT_PATH": os.path.join(directory, "depot") + os.pathsep}
+  return {"JULIA_DEPOT_PATH": os.path.join(directory, "depot") + os.pathsep,
+          "OPENBLAS_NUM_THREADS": "1", "MKL_NUM_THREADS": "1", "OMP_NUM_THREADS": "1"}
 
 def fixData(data,abortSimulationFlag,alarmFlag,overrideDefaults,defaultCustomCommands,extrasimflags,environmentTranslation,environmentSimulation):
   data["configFromFile"] = dict(data)

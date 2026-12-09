@@ -856,6 +856,9 @@ def runOMJuliaBackend(timeout):
     stats.update(stats["cold"])
   with open(errFile, 'a+') as fp:
     fp.write("OMBackend.jl: %s\n" % json.dumps(stats))
+  # omc's messages are in what the Julia process printed (run.jl prints them)
+  with open(simFile, errors="replace") as fp:
+    noteNonStandard(fp.read())
   return stats
 
 # TODO: Detect and handle the case where RT_CLOCK is not available in OMC

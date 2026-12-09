@@ -154,7 +154,7 @@ end
 function translateAndSimulate(r::Run; overwriteCache::Bool = false)
   local req = r.request
   local fm = try
-    local kept = phase(() -> OMCompiler.instantiate(req["model"]; scalarize = false), r, "frontend")
+    local kept = phase(() -> instantiate(req["model"]; scalarize = false), r, "frontend")
     phase(() -> OMCompiler.translate(kept), r, "translate")
     r.stats["arrays"] = true
     kept
@@ -166,7 +166,7 @@ function translateAndSimulate(r::Run; overwriteCache::Bool = false)
     println("Translating ", req["model"], " again, instantiated with omc scalarizing its arrays")
     #= the failed translation is not what translate finds of the model =#
     OMBackend.forgetModel(req["model"])
-    local scalarized = phase(() -> OMCompiler.instantiate(req["model"]), r, "frontend")
+    local scalarized = phase(() -> instantiate(req["model"]; scalarize = true), r, "frontend")
     phase(() -> OMCompiler.translate(scalarized), r, "translate")
     scalarized
   end
@@ -178,6 +178,16 @@ function translateAndSimulate(r::Run; overwriteCache::Bool = false)
     SciMLBase.successful_retcode(s) || error("The solver stopped: $(s.retcode)")
     s
   end
+end
+
+#= OMCompiler.instantiate, and omc's messages of an instantiation that succeeded, which it does not
+   read (those of one that failed are in its error): to the .sim file, where testmodel.py finds the
+   non-standard Modelica among them as it does in omc's messages for the other targets. =#
+function instantiate(model::String; scalarize::Bool)
+  local fm = OMCompiler.instantiate(model; scalarize)
+  local messages = OMCompiler.errorMessages()
+  isempty(messages) || println(join(messages, "\n"))
+  return fm
 end
 
 const TIMED_PHASES = ("frontend", "translate", "sim")
