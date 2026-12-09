@@ -6,6 +6,7 @@ import JSON, Logging, OMBackend, OMCompiler, SciMLBase
 
 struct PhaseFailed <: Exception
   phase::String
+  message::String
 end
 
 struct Run
@@ -24,7 +25,7 @@ function saveStats(r::Run)
 end
 
 #= The statistics file is rewritten after every phase, so a run that is killed still says
-   how far it came. =#
+   how far it came. A phase run twice (the second try with omc scalarizing) has both times. =#
 function phase(f::Function, r::Run, name::String)
   local started = time()
   r.stats["running"] = name
@@ -33,16 +34,17 @@ function phase(f::Function, r::Run, name::String)
   local result = try
     f()
   catch e
-    r.stats[name] = time() - started
+    r.stats[name] = get(r.stats, name, 0.0) + (time() - started)
     r.stats["failed"] = name
     delete!(r.stats, "running")
     saveStats(r)
-    println("Failed in ", name, ": ", sprint(showerror, e))
+    local message = sprint(showerror, e)
+    println("Failed in ", name, ": ", message)
     Base.show_backtrace(stdout, catch_backtrace())
     println()
-    throw(PhaseFailed(name))
+    throw(PhaseFailed(name, message))
   end
-  r.stats[name] = time() - started
+  r.stats[name] = get(r.stats, name, 0.0) + (time() - started)
   delete!(r.stats, "running")
   saveStats(r)
   return result
@@ -151,12 +153,32 @@ function runModel(r::Run)
       evaluate(cmd)
     end
   end
-  #= The classes are loaded: instantiate only names the model. omc scalarizes it (instantiate's
-     default); translate gives OMBackend's array code where it takes the model, else its scalar
-     code. =#
-  local fm = phase(() -> OMCompiler.instantiate(req["model"]), r, "frontend")
-  #= The lowering, OMBackend's passes and its code generation: one call, OMBackend.translate. =#
-  phase(() -> OMCompiler.translate(fm), r, "translate")
+  #= The classes are loaded: instantiate only names the model. omc keeps its arrays (scalarize =
+     false: omc's debug flags -nfScalarize and vectorizeBindings, those of its new backend), so
+     OMBackend gets array variables and equations instead of rolling scalars back into arrays.
+     translate (the lowering, OMBackend's passes and its code generation) then gives OMBackend's
+     array code, or an error with OMBackend's reasons where no array route takes the model. Such a
+     model, or one omc cannot instantiate with its arrays kept, is instantiated again with omc
+     scalarizing; translate gives the array code where OMBackend rolls it up, else the scalar code.
+     stats "arrays" says which of the two the model was translated from, "arraysFailed" why not the
+     first. =#
+  local fm = try
+    local kept = phase(() -> OMCompiler.instantiate(req["model"]; scalarize = false), r, "frontend")
+    phase(() -> OMCompiler.translate(kept), r, "translate")
+    r.stats["arrays"] = true
+    kept
+  catch e
+    e isa PhaseFailed || rethrow()
+    r.stats["arrays"] = false
+    r.stats["arraysFailed"] = e.phase * ": " * first(e.message, 2000)
+    delete!(r.stats, "failed")
+    println("Translating ", req["model"], " again, instantiated with omc scalarizing its arrays")
+    #= the failed translation is not what translate finds of the model =#
+    OMBackend.forgetModel(req["model"])
+    local scalarized = phase(() -> OMCompiler.instantiate(req["model"]), r, "frontend")
+    phase(() -> OMCompiler.translate(scalarized), r, "translate")
+    scalarized
+  end
   local sol = phase(r, "sim") do
     local s = OMBackend.simulate(fm.name; tspan = (Float64(req["startTime"]), Float64(req["stopTime"])),
                                  reltol = Float64(req["tolerance"]))

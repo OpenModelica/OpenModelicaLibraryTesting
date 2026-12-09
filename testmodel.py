@@ -847,7 +847,8 @@ def runOMJuliaBackend(timeout):
   except (OSError, ValueError):
     stats = {"running": "startup"}
   if stats.get("running") in stats.get("startedAt", {}):
-    stats[stats["running"]] = monotonic() - started - stats["startedAt"][stats["running"]]
+    # Added: a phase on its second try (with omc scalarizing) has the first one's time already.
+    stats[stats["running"]] = stats.get(stats["running"], 0.0) + monotonic() - started - stats["startedAt"][stats["running"]]
   with open(errFile, 'a+') as fp:
     fp.write("OMBackend.jl: %s\n" % json.dumps(stats))
   return stats

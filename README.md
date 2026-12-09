@@ -523,7 +523,13 @@ Every model runs in a Julia process of its own,
 [omjuliabackend/simulate.jl](omjuliabackend/simulate.jl), which loads the files again,
 instantiates the model (`OMCompiler.instantiate`), translates it
 (`OMCompiler.translate`) and simulates it (`OMBackend.simulate`), and writes
-the variables of the reference to a CSV result file. The report columns are
+the variables of the reference to a CSV result file. omc keeps the model's
+arrays (`-d=-nfScalarize,vectorizeBindings`, as for its new backend), so that
+OMBackend.jl gets array equations instead of rolling scalars back up. A model
+that no array route of OMBackend.jl takes is instantiated again with omc
+scalarizing; the statistics line in the `.err` file says which of the two
+(`"arrays"`) and why (`"arraysFailed"`), and the frontend and backend columns
+include both tries. The report columns are
 the phases of that process: frontend is omc's instantiation, backend the whole
 translation (the lowering, OMBackend.jl's passes and its code generation), and
 the simulation includes Julia compiling the generated code. Loading Julia and
