@@ -97,17 +97,45 @@ function solverValues(sol, name::String)::Union{Nothing, Vector{Float64}}
   return vals isa AbstractVector{<:Real} ? Float64.(vals) : nothing
 end
 
-#= Values at times between the saved points, from the solver's interpolation where it
-   has one for that name, else linear. =#
-function interpolatedValues(sol, name::String, saved::Vector{Float64}, ts::Vector{Float64})::Vector{Float64}
-  name == "time" && return ts
-  local dense = try
-    Float64.(sol(ts; idxs = OMBackend.canonicalSymbol(name)).u)
+#= The rows of the result file, as the C target writes them: the experiment's output grid and each
+   event's instant twice, its left and its right limit (the two points the solver saved there).
+   (t, i): i the saved point of an event's row, 0 for a grid point. Not the solver's other steps: a
+   model of many steps would give a file, and an evaluation of its variables, that costs as much
+   as its simulation. =#
+function resultRows(sol, t0::Float64, t1::Float64, n::Int)::Vector{Tuple{Float64, Int}}
+  local ts = sol.t
+  local events = Int[i for i in eachindex(ts)
+                     if (i > firstindex(ts) && ts[i - 1] == ts[i]) || (i < lastindex(ts) && ts[i + 1] == ts[i])]
+  local eventTimes = Set{Float64}(ts[i] for i in events)
+  local rows = Tuple{Float64, Int}[(t, 0) for t in range(t0, t1; length = n + 1) if !(t in eventTimes)]
+  append!(rows, (Float64(ts[i]), i) for i in events)
+  return sort!(rows)
+end
+
+"The second of an event's saved points: its right limit."
+rightLimit(sol, i::Int)::Bool = i > firstindex(sol.t) && sol.t[i - 1] == sol.t[i]
+
+#= A variable's values at the rows: the solver's interpolation, at an event its left or right limit;
+   where that does not know the name, the saved points' values (savedValues), linear between them. =#
+function rowValues(sol, name::String, rows::Vector{Tuple{Float64, Int}})::Union{Nothing, Vector{Float64}}
+  name == "time" && return Float64[t for (t, _) in rows]
+  local values = try
+    local sym = OMBackend.canonicalSymbol(name)
+    local v = Vector{Float64}(undef, length(rows))
+    for (kind, continuity) in ((:grid, :left), (:left, :left), (:right, :right))
+      local at = Int[r for (r, (_, i)) in enumerate(rows)
+                     if kind === (i == 0 ? :grid : rightLimit(sol, i) ? :right : :left)]
+      isempty(at) && continue
+      v[at] = Float64.(sol(Float64[rows[r][1] for r in at]; idxs = sym, continuity).u)
+    end
+    v
   catch
     nothing
   end
-  dense === nothing || return dense
-  return [linear(sol.t, saved, t) for t in ts]
+  values === nothing || return values
+  local saved = savedValues(sol, name)
+  saved === nothing && return nothing
+  return Float64[i == 0 ? linear(sol.t, saved, t) : saved[i] for (t, i) in rows]
 end
 
 function linear(t::AbstractVector, v::Vector{Float64}, x::Float64)::Float64
@@ -116,33 +144,91 @@ function linear(t::AbstractVector, v::Vector{Float64}, x::Float64)::Float64
   return v[i] + (v[i + 1] - v[i]) * (x - t[i]) / (t[i + 1] - t[i])
 end
 
+#= The module of a model OMBackend translated to its array code, nothing for another. =#
+function arrayModel(sol)::Union{Nothing, Module}
+  local C = OMBackend.CodeGeneration
+  (isdefined(C, :ArrayPreserveDE) && isdefined(C.ArrayPreserveDE, :ArrayModelParameters)) || return nothing
+  local p = sol.prob.p
+  p isa C.ArrayPreserveDE.ArrayModelParameters || return nothing
+  local m = p.model
+  #= in the latest world: the module is newer than the caller =#
+  return all(s -> Base.invokelatest(isdefined, m, s), (:STATE_INDEX, :ALGEBRAIC_INDEX, :DISCRETE_INDEX, :pointValues)) ? m : nothing
+end
+
+#= The states, algebraic and discrete variables among `names` at the rows, of a model in OMBackend's
+   array code (module `m`): at each row one evaluation of the model's algebraic and discrete values
+   (pointValues), where a read of one variable (variableValues, sol(t; idxs)) evaluates all of them.
+   By the indices variableValues reads (OMBackend's own, not its API: a model without them is read a
+   variable at a time, rowValues). Parameters and der() are not among them. In the latest world: the
+   model's module is newer than the caller. =#
+function arrayValues(sol, m::Module, names::Vector{String}, rows::Vector{Tuple{Float64, Int}})::Dict{String, Vector{Float64}}
+  local p = sol.prob.p
+  local found = Dict{String, Vector{Float64}}()
+  local index(table, name) = get(table, name, get(table, OMBackend.canonicalName(name), 0))
+  local states = Tuple{String, Int}[]
+  local algebraics = Tuple{String, Int}[]
+  local discretes = Tuple{String, Int}[]
+  for name in names
+    local k = index(m.STATE_INDEX, name)
+    if k > 0
+      push!(states, (name, k))
+    elseif (k = index(m.ALGEBRAIC_INDEX, name)) > 0
+      push!(algebraics, (name, k))
+    elseif !isempty(p.dlog) && (k = index(m.DISCRETE_INDEX, name)) > 0
+      push!(discretes, (name, k))
+    end
+  end
+  for (name, _) in Iterators.flatten((states, algebraics, discretes))
+    found[name] = Vector{Float64}(undef, length(rows))
+  end
+  local evaluate = !(isempty(algebraics) && isempty(discretes))
+  for (r, (t, i)) in enumerate(rows)
+    local u = i == 0 ? sol(t) : sol.u[i]
+    for (name, k) in states
+      found[name][r] = u[k]
+    end
+    evaluate || continue
+    local (a, d) = m.pointValues(u, p, t, i > 0 && rightLimit(sol, i))
+    for (name, k) in algebraics
+      found[name][r] = a[k]
+    end
+    for (name, k) in discretes
+      found[name][r] = d[k]
+    end
+  end
+  return found
+end
+
 csvName(name::String) = "\"" * replace(name, "\"" => "\"\"") * "\""
 
-#= The solver's points and the experiment's output grid, events kept as two rows. =#
 function writeResult(r::Run, sol, file::String, names::Vector{String})
   local t0, t1 = Float64(r.request["startTime"]), Float64(r.request["stopTime"])
-  local n = max(Int(r.request["numberOfIntervals"]), 1)
-  local saved = Set(sol.t)
-  local grid = Float64[t for t in range(t0, t1; length = n + 1) if !(t in saved)]
-  local order = sortperm(vcat(Float64.(sol.t), grid); alg = MergeSort)
+  local rows = resultRows(sol, t0, t1, max(Int(r.request["numberOfIntervals"]), 1))
+  local m = arrayModel(sol)
+  local batch = m === nothing ? Dict{String, Vector{Float64}}() : Base.invokelatest(arrayValues, sol, m, names, rows)
   local columns = Vector{Float64}[]
   local written = String[]
   for name in names
-    local s = savedValues(sol, name)
-    if s === nothing
+    local c = haskey(batch, name) ? batch[name] : rowValues(sol, name, rows)
+    if c === nothing
       println("No values for ", name)
       continue
     end
-    push!(columns, vcat(s, interpolatedValues(sol, name, s, grid))[order])
+    push!(columns, c)
     push!(written, name)
   end
   open(file, "w") do io
     println(io, join(csvName.(written), ","))
-    for row in eachindex(order)
-      println(io, join((repr(c[row]) for c in columns), ","))
+    for row in eachindex(rows)
+      for (j, c) in enumerate(columns)
+        j > 1 && print(io, ',')
+        print(io, c[row])
+      end
+      println(io)
     end
   end
   r.stats["variables"] = length(written)
+  r.stats["rows"] = length(rows)
 end
 
 #= The reference signals as OMBackend's observedFilter: the variables it matches stay through
