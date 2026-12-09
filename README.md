@@ -491,6 +491,63 @@ and nothing else.
 
 In Jenkins it is a `pull_request_target`; no branch job runs it.
 
+### OMBackend.jl
+
+`--omjlbackend` translates and simulates every model with
+[OMBackend.jl](https://github.com/OpenModelica/OMBackend.jl) instead of omc's
+backend. omc's frontend still instantiates the model, inside Julia:
+OMCompiler.jl loads `libOpenModelicaCompiler`, reads the flat model and lowers
+it to OMBackend.jl's OMJLIR. That library is only built by the Rust port of
+omc, which the master jobs build.
+
+[omjlbackend/setup.jl](omjlbackend/setup.jl) prepares a directory with a Julia
+environment and a depot. It needs Julia 1.13 and the OMCompiler.jl of the
+OpenModelica checkout omc was built from. OMBackend.jl is a dependency of
+OMCompiler.jl and comes from the General registry, at the newest release its
+`[compat]` admits; `--rev` takes an OMBackend.jl branch, tag or commit instead.
+With `--omhome` and `--libraries` (a directory holding Modelica 4.1.0) it also
+compiles a sysimage from the MSL examples of
+[omjlbackend/workload.jl](omjlbackend/workload.jl), which `test.py` then starts
+Julia with: without it, every model loads OMBackend.jl and compiles its code
+itself.
+
+```bash
+JULIA_DEPOT_PATH=$HOME/omjlbackend/depot: julia omjlbackend/setup.jl \
+  --omhome=$OPENMODELICAHOME --libraries=$HOME/.openmodelica/libraries \
+  $HOME/omjlbackend /path/to/OpenModelica/OMCompiler/Compiler/OpenModelica.rs/OMCompiler.jl
+./test.py --branch=omjlbackend --omjlbackend=$HOME/omjlbackend configs/myConf.json
+./report.py --branches="master omjlbackend"
+```
+
+Every model runs in a Julia process of its own,
+[omjlbackend/simulate.jl](omjlbackend/simulate.jl), which loads the files again,
+instantiates the model (`OMCompiler.instantiate`), translates it
+(`OMCompiler.translate`) and simulates it (`OMBackend.simulate`), and writes
+the variables of the reference to a CSV result file. omc keeps the model's
+arrays (`-d=-nfScalarize,vectorizeBindings`, as for its new backend), so that
+OMBackend.jl gets array equations instead of rolling scalars back up. A model
+that no array route of OMBackend.jl takes is instantiated again with omc
+scalarizing; the statistics line in the `.err` file says which of the two
+(`"arrays"`) and why (`"arraysFailed"`), and the frontend and backend columns
+include both tries.
+The reference's variables go to `OMCompiler.translate` as OMBackend.jl's
+`observedFilter`: those keep through its eliminations (a protected variable
+nothing reads, an alias of an array element), and the other observations are
+dropped, as `variableFilter` does for the C target.
+
+With `--coldhot`, as for wasm-jit, every model is translated and simulated twice
+in its Julia process and the report keeps the second (hot) run's times. The
+second run reuses nothing OMBackend.jl kept of the model
+(`OMBackend.clearCaches!`, `simulate(...; overwriteCache = true)`), only what
+Julia compiled, so cold minus hot is what each process spends compiling
+OMBackend.jl and its dependencies: what a sysimage or a worker kept between
+models would save. `test.py` prints both times per model at the end. The report columns are
+the phases of that process: frontend is omc's instantiation, backend the whole
+translation (the lowering, OMBackend.jl's passes and its code generation), and
+the simulation includes Julia compiling the generated code. Loading Julia and
+OMBackend.jl is in no column; the `.sim` file has it. The OMBackend.jl version
+is part of the library version, so a new release tests the libraries again.
+
 ### One build, several solvers
 
 Which solver integrates a model is a simulation flag, so testing another one

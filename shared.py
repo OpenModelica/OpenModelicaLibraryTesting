@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 
-import collections, csv, itertools, re, os, shutil, signal, string, subprocess, threading, traceback, zipfile
+import collections, csv, glob, itertools, re, os, shutil, signal, string, subprocess, threading, traceback, zipfile
 import simplejson as json
 from xml.etree import ElementTree
 
@@ -45,6 +45,25 @@ def diffSimulationResultsOptions(conf):
     opts.append(("rangeDelta", conf["reference_tolerance"]))
   opts.append(("tube", tube))
   return opts
+
+def omJLBackendCommand(julia, directory, *args, memoryLimitKB=None):
+  """omjlbackend/simulate.jl run in the environment omjlbackend/setup.jl prepared in that directory.
+
+  memoryLimitKB is the ulimit -v the process runs under: Julia's GC is told to keep its heap
+  within 80% of it, as testmodel.py caps omc's GC heap (GC_set_max_heap_size)."""
+  sysimage = [f for f in glob.glob(os.path.join(directory, "sysimage.*")) if not f.endswith(".key")]
+  heapSizeHint = ["--heap-size-hint=%dK" % int(memoryLimitKB * 0.8)] if memoryLimitKB else []
+  return [julia, "--project=%s" % os.path.join(directory, "environment"), "--startup-file=no", "--history-file=no",
+          # Never precompile: thousands of parallel processes would queue to write the same depot.
+          "--compiled-modules=existing", "--threads=1"] + heapSizeHint + ["--sysimage=%s" % f for f in sysimage] + \
+         [os.path.join(os.path.dirname(os.path.abspath(__file__)), "omjlbackend", "simulate.jl")] + list(args)
+
+def omJLBackendEnvironment(directory):
+  """JULIA_DEPOT_PATH, and one BLAS thread: test.py runs a model per core, and a BLAS sized for the
+  whole machine in each of them oversubscribes it, as omc's -n=1 avoids for the other targets."""
+  # The trailing separator keeps Julia's own depots, which hold the precompiled standard library.
+  return {"JULIA_DEPOT_PATH": os.path.join(directory, "depot") + os.pathsep,
+          "OPENBLAS_NUM_THREADS": "1", "MKL_NUM_THREADS": "1", "OMP_NUM_THREADS": "1"}
 
 def fixData(data,abortSimulationFlag,alarmFlag,overrideDefaults,defaultCustomCommands,extrasimflags,environmentTranslation,environmentSimulation):
   data["configFromFile"] = dict(data)
