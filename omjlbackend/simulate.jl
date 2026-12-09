@@ -4,7 +4,7 @@
 
    `--version` prints the versions instead. =#
 
-const STARTED = time()
+const STARTED = time_ns() / 1e9   #= seconds(), which run.jl defines =#
 
 include(joinpath(@__DIR__, "run.jl"))
 
@@ -21,7 +21,7 @@ if ARGS == ["--version"]
 end
 
 Logging.global_logger(Logging.ConsoleLogger(stdout, Logging.Warn))
-println("Loaded Julia and OMBackend.jl in ", round(time() - STARTED; digits = 1), " s")
+println("Loaded Julia and OMBackend.jl in ", round(seconds() - STARTED; digits = 1), " s")
 
 try
   runModel(Run(ARGS[1], STARTED))

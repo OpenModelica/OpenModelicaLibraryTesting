@@ -4,6 +4,10 @@
 
 import JSON, Logging, OMBackend, OMCompiler, SciMLBase
 
+#= Seconds on a monotonic clock: time() is the wall clock, which the system may set back in the
+   middle of a phase. =#
+seconds()::Float64 = time_ns() / 1e9
+
 struct PhaseFailed <: Exception
   phase::String
   message::String
@@ -16,7 +20,7 @@ struct Run
 end
 
 Run(requestFile::String, started::Float64) =
-  Run(JSON.parsefile(requestFile), Dict{String, Any}("startup" => time() - started, "startedAt" => Dict{String, Float64}()), started)
+  Run(JSON.parsefile(requestFile), Dict{String, Any}("startup" => seconds() - started, "startedAt" => Dict{String, Float64}()), started)
 
 function saveStats(r::Run)
   local tmp = r.request["statsFile"] * ".tmp"
@@ -27,14 +31,14 @@ end
 #= The statistics file is rewritten after every phase, so a run that is killed still says
    how far it came. A phase run twice (the second try with omc scalarizing) has both times. =#
 function phase(f::Function, r::Run, name::String)
-  local started = time()
+  local started = seconds()
   r.stats["running"] = name
   r.stats["startedAt"][name] = started - r.started
   saveStats(r)
   local result = try
     f()
   catch e
-    r.stats[name] = get(r.stats, name, 0.0) + (time() - started)
+    r.stats[name] = get(r.stats, name, 0.0) + (seconds() - started)
     r.stats["failed"] = name
     delete!(r.stats, "running")
     saveStats(r)
@@ -44,7 +48,7 @@ function phase(f::Function, r::Run, name::String)
     println()
     throw(PhaseFailed(name, message))
   end
-  r.stats[name] = get(r.stats, name, 0.0) + (time() - started)
+  r.stats[name] = get(r.stats, name, 0.0) + (seconds() - started)
   delete!(r.stats, "running")
   saveStats(r)
   return result

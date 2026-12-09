@@ -31,10 +31,10 @@ for (model, stopTime, variables) in MODELS
     "commands" => ["loadModel(Modelica, {\"4.1.0\"})"], "model" => model, "startTime" => 0.0,
     "stopTime" => stopTime, "tolerance" => 1e-6, "numberOfIntervals" => 500, "variables" => variables,
     "resultFile" => joinpath(dir, "result.csv"), "statsFile" => joinpath(dir, "stats.json"))))
-  local started = time()
+  local started = seconds()
   try
     runModel(Run(request, started))
-    println("workload: ", model, " in ", round(time() - started; digits = 1), " s")
+    println("workload: ", model, " in ", round(seconds() - started; digits = 1), " s")
   catch e
     e isa PhaseFailed || rethrow()
     println("workload: ", model, " failed in ", e.phase)
