@@ -822,6 +822,12 @@ for (library,conf) in configs:
     # The JIT reserves ~4 GB of address space per wasm memory on top of what omc
     # itself maps, which does not fit in the default virtual memory limit
     conf["ulimitMemory"] = max(conf["ulimitMemory"], 16*1024*1024)
+  if omJLBackend:
+    # Here omc runs inside the Julia process. Julia's mappings (its heap, the compiled code,
+    # the package images) come on top of what omc itself maps, and omc's heap limit counts
+    # the whole process against 90 % of this limit. The same 16 GB as wasm-jit gets above,
+    # which also maps more than omc alone
+    conf["ulimitMemory"] = max(conf["ulimitMemory"], 16*1024*1024)
   if conf.get("fmi"):
     conf["haveFMI"] = fmiOK_C
     conf["haveFMICpp"] = fmiOK_Cpp
