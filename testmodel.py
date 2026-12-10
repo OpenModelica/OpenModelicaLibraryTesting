@@ -562,7 +562,9 @@ if conf["simCodeTarget"] not in ["Cpp","C","C+Rust","cranelift","wasm-jit","OMJL
 # the omc that translated it and simulated there via simulate(resimulateExecutable=)
 isWasmJit = conf["simCodeTarget"]=="wasm-jit"
 # omjlbackend translates and simulates with OMBackend.jl in one Julia process; omc's frontend
-# runs in that process too, so the omc here only loads the model and reads its experiment.
+# runs in that process too. The libraries are loaded there only: what is read from the loaded
+# classes for the other targets (the packages' versions, the experiment), omjlbackend/run.jl
+# reads and gives back in its statistics.
 isOMJLBackend = conf["simCodeTarget"]=="OMJLBackend"
 # --nobuildmodel: one simulate() instead of translateModel()+resimulate, so omc
 # reports the build/simulation split itself
@@ -709,17 +711,18 @@ def loadLibraryInNewOM():
     loadModels(omc_new, conf)
 
 start=monotonic()
-try:
-  loadModels(omc, conf)
-except TimeoutError as e:
+if not isOMJLBackend:
+  try:
+    loadModels(omc, conf)
+  except TimeoutError as e:
+    execstat["parsing"]=monotonic()-start
+    with open(errFile, 'a+') as fp:
+      fp.write("Timeout error for cmd: %s\n%s"%(cmd,str(e)))
+    writeResultAndExit(0, True)
   execstat["parsing"]=monotonic()-start
-  with open(errFile, 'a+') as fp:
-    fp.write("Timeout error for cmd: %s\n%s"%(cmd,str(e)))
-  writeResultAndExit(0, True)
-execstat["parsing"]=monotonic()-start
 
 try:
-  classNames = omc.sendExpression('getClassNames()')
+  classNames = [] if isOMJLBackend else omc.sendExpression('getClassNames()')
 except:
   classNames = []
 
@@ -783,11 +786,16 @@ daeModeSimFlags = "-s=ida" if daeMode else ""
 
 annotationSimFlags=""
 cmd = 'getSimulationOptions(%s,defaultTolerance=%s,defaultNumberOfIntervals=%s)' % (conf["modelName"], conf["defaultTolerance"], max(conf["defaultNumberOfIntervals"], numberOfIntervalsInReference))
-try:
-  (startTime,stopTime,tolerance,numberOfIntervals,stepSize)=sendExpressionOldOrNew(cmd)
-except:
-  # omc answers nothing when the call fails, and nothing else reads the buffer.
-  raise Exception("%s failed:\n%s" % (cmd, omc.sendExpression("getErrorString()", parsed = False)))
+simulationOptionsCmd = cmd
+if isOMJLBackend:
+  # run.jl evaluates the call once it has loaded the model; runOMJLBackend sets the values.
+  (startTime,stopTime,tolerance,numberOfIntervals,stepSize) = (0.0,0.0,float(conf["defaultTolerance"]),int(conf["defaultNumberOfIntervals"]),0.0)
+else:
+  try:
+    (startTime,stopTime,tolerance,numberOfIntervals,stepSize)=sendExpressionOldOrNew(cmd)
+  except:
+    # omc answers nothing when the call fails, and nothing else reads the buffer.
+    raise Exception("%s failed:\n%s" % (cmd, omc.sendExpression("getErrorString()", parsed = False)))
 if conf["simCodeTarget"] in ("C","C+Rust","cranelift","wasm-jit") and sendExpressionOldOrNew('classAnnotationExists(%s, __OpenModelica_simulationFlags)' % conf["modelName"]):
   for flag in sendExpressionOldOrNew('getAnnotationNamedModifiers(%s,"__OpenModelica_simulationFlags")' % conf["modelName"]):
     if flag=="The searched annotation name not found":
@@ -815,7 +823,7 @@ def runOMJLBackend(timeout):
 
   Returns its statistics: the seconds each phase it finished took, and the phase it
   failed in or was still running when it was killed."""
-  global omc
+  global omc, startTime, stopTime, tolerance, numberOfIntervals, stepSize
   # Not needed any more, and a timeout signals every child of this process: the
   # session would be killed with Julia and fail the next command sent to it.
   omc = quit_omc(omc)
@@ -824,15 +832,14 @@ def runOMJLBackend(timeout):
   with open(request, "w") as fp:
     json.dump({"omhome": omhome, "modelicaPath": libraries+MSLpath, "loadFiles": conf["loadFiles"],
                "commands": ['setCommandLineOptions("%s")' % conf["omc_thread_cmd"]] * bool(conf["omc_thread_cmd"]) + [str(c) for c in conf["customCommands"]],
-               "model": conf["modelName"], "startTime": startTime, "stopTime": stopTime, "tolerance": tolerance,
-               "numberOfIntervals": numberOfIntervals, "variables": referenceVars,
+               "model": conf["modelName"], "simulationOptions": simulationOptionsCmd, "variables": referenceVars,
                "resultFile": "" if outputFormat == "empty" else os.path.abspath("%s_res.%s" % (conf["fileName"], outputFormat)),
                "statsFile": statsFile, "coldHot": bool(conf.get("coldHot"))}, fp)
   os.environ.update(shared.omJLBackendEnvironment(conf["omjlbackend"]))
   os.environ["OMJL_LOG_DIR"] = os.path.abspath("omjl-logs")
   cmd = " ".join(shlex.quote(a) for a in shared.omJLBackendCommand(conf["julia"], conf["omjlbackend"], request, memoryLimitKB=conf.get("ulimitMemory")))
+  # The experiment's lines (startTime= ...) run.jl prints, once it has loaded the model.
   with open(simFile, "w") as fp:
-    fp.write("startTime=%g\nstopTime=%g\ntolerance=%g\nnumberOfIntervals=%d\nstepSize=%g\n" % (startTime,stopTime,tolerance,numberOfIntervals,stepSize))
     fp.write("OMBackend.jl: %s\n" % cmd)
   pipe = conf["fileName"]
   started = monotonic()
@@ -854,7 +861,12 @@ def runOMJLBackend(timeout):
   if stats.get("cold") is not None and stats.get("running"):
     stats["hotFailed"] = "%s: killed" % stats.pop("running")
     stats.update(stats["cold"])
+  experiment = stats.get("experiment")
+  if experiment:
+    (startTime,stopTime,tolerance,numberOfIntervals,stepSize) = (experiment["startTime"],experiment["stopTime"],experiment["tolerance"],experiment["numberOfIntervals"],experiment["stepSize"])
   with open(errFile, 'a+') as fp:
+    for (cl, classVersion, classSourceFile) in stats.pop("packages", []):
+      fp.write("Using package %s with version %s (%s)\n" % (cl, classVersion, classSourceFile))
     fp.write("OMBackend.jl: %s\n" % json.dumps(stats))
   # omc's messages are in what the Julia process printed (run.jl prints them)
   with open(simFile, errors="replace") as fp:
@@ -890,7 +902,8 @@ if emit_protected and (conf.get("fmi") or useWasmFmu):
 
 # --warnNonStandardModelica reports non-standard Modelica unless the model
 # allows it itself, so the annotation is applied here without that flag.
-if any("--warnNonStandardModelica" in str(c) for c in conf["customCommands"]):
+# Not for omjlbackend: the flags would be set in the omc here, which does not translate the model.
+if not isOMJLBackend and any("--warnNonStandardModelica" in str(c) for c in conf["customCommands"]):
   annotationFlags = modelCommandLineOptions().split(" ")
   keptFlags = [f for f in annotationFlags if f and not allowNonStandardRe.match(f)]
   if len(keptFlags) < len([f for f in annotationFlags if f]):

@@ -327,6 +327,51 @@ function instantiate(model::String; scalarize::Bool)
   return fm
 end
 
+"The elements of an array or tuple omc printed: {a,\"b\"} or (1.0,2.0). Not for nested ones."
+function omcElements(text::AbstractString)::Vector{String}
+  local inner = strip(text)
+  (length(inner) >= 2 && first(inner) in "{(" && last(inner) in "})") || error("Not an array or a tuple: $text")
+  inner = strip(inner[2:end-1])
+  return isempty(inner) ? String[] : String[strip(strip(e), '"') for e in split(inner, ',')]
+end
+
+#= The libraries are loaded here only: testmodel.py's own omc does not load them for this target,
+   so what it reads from the loaded classes for the other targets is read here. "packages" of the
+   statistics has each top-level class, its version and its file ("Using package" in the .err file);
+   the files have to be the ones test.py listed for the library, as testmodel.py checks. =#
+function checkLoaded(r::Run)
+  local packages = Vector{String}[]
+  for class in omcElements(OMCompiler.evaluate("getClassNames()"))
+    push!(packages, String[class, strip(strip(OMCompiler.evaluate("getVersion($class)")), '"'),
+                           strip(strip(OMCompiler.evaluate("getSourceFile($class)")), '"')])
+  end
+  r.stats["packages"] = packages
+  local expected = sort!(String.(r.request["loadFiles"]))
+  local actual = sort!(String[p[3] for p in packages])
+  expected == actual || error("Loaded the wrong files. Expected:\n" * join(expected, "\n") * "\nActual:\n" * join(actual, "\n"))
+end
+
+#= The model's experiment: the request's "simulationOptions" is the getSimulationOptions call
+   (testmodel.py's, with the job's defaults). The request gets its values, the statistics too
+   ("experiment"), and the .sim file the lines the other targets' have. =#
+function readExperiment(r::Run)
+  local cmd = String(r.request["simulationOptions"])
+  local res = OMCompiler.evaluate(cmd)
+  local values = try
+    parse.(Float64, omcElements(res))
+  catch
+    String[]
+  end
+  length(values) == 5 || error("$cmd failed: $res\n" * OMCompiler.evaluate("getErrorString()"))
+  local experiment = Dict{String, Any}("startTime" => values[1], "stopTime" => values[2], "tolerance" => values[3],
+                                       "numberOfIntervals" => round(Int, values[4]), "stepSize" => values[5])
+  merge!(r.request, experiment)
+  r.stats["experiment"] = experiment
+  for k in ("startTime", "stopTime", "tolerance", "numberOfIntervals", "stepSize")
+    println(k, "=", experiment[k])
+  end
+end
+
 const TIMED_PHASES = ("frontend", "translate", "sim")
 
 function runModel(r::Run)
@@ -337,9 +382,11 @@ function runModel(r::Run)
     for f in req["loadFiles"]
       evaluate("loadFile(\"$(escape_string(f))\", uses=false)") == "true" || error("Failed to load $f")
     end
+    isempty(req["loadFiles"]) || checkLoaded(r)
     for cmd in req["commands"]
       evaluate(cmd)
     end
+    haskey(req, "simulationOptions") && readExperiment(r)
   end
   local sol = translateAndSimulate(r)
   if !isempty(req["resultFile"])
