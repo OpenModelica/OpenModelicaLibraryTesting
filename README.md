@@ -489,7 +489,8 @@ and nothing else.
 ./report.py --branches="master cranelift"
 ```
 
-In Jenkins it is a `pull_request_target`; no branch job runs it.
+The Jenkins job lists it as a column of the default overview.html, after
+c-plus-rust. A pull request can also run with it as `pull_request_target`.
 
 ### OMBackend.jl
 
