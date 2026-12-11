@@ -1188,6 +1188,8 @@ def runRegressiontest(branch, name, extraFlags, omsHash, omcompiler, extrasimfla
 
   // Not -march=native: the nodes differ in microarchitecture and the shared sccache
   // cannot tell two `-march=native` command lines apart (AVX-512 object -> SIGILL).
+  // OM_TARGET_CPU compiles the Rust code for the same CPU; CMAKE_C_FLAGS and
+  // CMAKE_CXX_FLAGS are for the branches that predate it (v1.28).
   def buildOMC
   if (useCMake) {
     buildOMC = (useSccache ? sccachePreamble() : '') + """
@@ -1196,6 +1198,7 @@ def runRegressiontest(branch, name, extraFlags, omsHash, omcompiler, extrasimfla
       -DCMAKE_C_COMPILER=clang \
       -DCMAKE_CXX_COMPILER=clang++ \
       -DCMAKE_Fortran_COMPILER=gfortran \
+      -DOM_TARGET_CPU=x86-64-v3 \
       -DCMAKE_C_FLAGS=-march=x86-64-v3 \
       -DCMAKE_CXX_FLAGS=-march=x86-64-v3 \
       -DOM_USE_CCACHE=OFF \
