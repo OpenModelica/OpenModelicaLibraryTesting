@@ -1,0 +1,89 @@
+[
+  {
+    "library":"Modelica",
+    "libraryVersion":"trunk",
+    "ulimitExeModels":{
+      "Modelica.Electrical.PowerConverters.Examples.ACAC.SoftStarter":510
+    },
+    "referenceFileExtension":"csv",
+    "referenceFileNameDelimiter":"/",
+    "referenceFileNameExtraName":"$ClassName",
+    "referenceFiles":"$MSLREFERENCE/MAP-LIB_ReferenceResults/v4.1.0",
+    "optlevel":"-Os -march=native"
+  },
+  {
+    "library":"Modelica",
+    "libraryVersion":"4.1.0",
+    "libraryVersionExactMatch":true,
+    "ulimitExeModels":{
+      "Modelica.Electrical.PowerConverters.Examples.ACAC.SoftStarter":510
+    },
+    "referenceFileExtension":"csv",
+    "referenceFileNameDelimiter":"/",
+    "referenceFileNameExtraName":"$ClassName",
+    "referenceFiles":"$MSLREFERENCE/MAP-LIB_ReferenceResults/v4.1.0",
+    "optlevel":"-Os -march=native"
+  },
+  {
+    "library":"Modelica",
+    "libraryVersion":"4.0.0",
+    "libraryVersionExactMatch":true,
+    "ulimitExeModels":{
+      "Modelica.Electrical.PowerConverters.Examples.ACAC.SoftStarter":510
+    },
+    "referenceFileExtension":"csv",
+    "referenceFileNameDelimiter":"/",
+    "referenceFileNameExtraName":"$ClassName",
+    "allReferenceFilesExist":false,
+    "referenceFiles":"$MSLREFERENCE/MAP-LIB_ReferenceResults/v4.0.0",
+    "optlevel":"-Os -march=native"
+  },
+  {
+    "library":"Modelica",
+    "libraryVersion":"3.2.3",
+    "extraCustomCommands":["setCommandLineOptions(\"--std=3.2\");"],
+    "referenceFileExtension":"csv",
+    "referenceFileNameDelimiter":"/",
+    "referenceFileNameExtraName":"$ClassName",
+    "allReferenceFilesExist":false,
+    "referenceFiles":"$MSLREFERENCE/MAP-LIB_ReferenceResults/v3.2.3+build.4",
+    "optlevel":"-Os -march=native"
+  },
+  {
+    "library":"ModelicaTest",
+    "libraryVersion":"trunk",
+    "referenceFileExtension":"csv",
+    "referenceFileNameDelimiter":"/",
+    "referenceFileNameExtraName":"$ClassName",
+    "referenceFiles":"$MSLREFERENCE/MAP-LIB_ReferenceResults/v4.1.0",
+    "optlevel":"-Os -march=native"
+  },
+  {
+    "library":"ModelicaTest",
+    "libraryVersion":"4.1.0",
+    "referenceFileExtension":"csv",
+    "referenceFileNameDelimiter":"/",
+    "referenceFileNameExtraName":"$ClassName",
+    "referenceFiles":"$MSLREFERENCE/MAP-LIB_ReferenceResults/v4.1.0",
+    "optlevel":"-Os -march=native"
+  },
+  {
+    "library":"ModelicaTest",
+    "libraryVersion":"4.0.0",
+    "libraryVersionExactMatch":true,
+    "referenceFileExtension":"csv",
+    "referenceFileNameDelimiter":"/",
+    "referenceFileNameExtraName":"$ClassName",
+    "referenceFiles":"$MSLREFERENCE/MAP-LIB_ReferenceResults/v4.0.0",
+    "optlevel":"-Os -march=native"
+  },
+  {
+    "library":"ModelicaTest",
+    "libraryVersion":"3.2.3",
+    "extraCustomCommands":["setCommandLineOptions(\"--std=3.2\");"],
+    "referenceFileExtension":"csv",
+    "referenceFileNameDelimiter":"/",
+    "referenceFileNameExtraName":"$ClassName",
+    "referenceFiles":"$MSLREFERENCE/MAP-LIB_ReferenceResults/v3.2.3+build.4"
+  }
+]
