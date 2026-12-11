@@ -13,7 +13,9 @@
     simulation with the C code generator and default settings. Its `c-plus-rust`
     column is master with `--simCodeTarget=C+Rust`: the same generated C sources
     linked against the Rust simulation runtime `libSimulationRuntimeRust`
-    instead of `libSimulationRuntimeC`
+    instead of `libSimulationRuntimeC`. Its `cranelift` column is master with
+    `--simCodeTarget=cranelift`: omc compiles the model to native code with
+    Cranelift instead of a C compiler
   - [daeMode](https://libraries.openmodelica.org/branches/overview-dae.html):
     simulation with daeMode (compiler flag
     [--daeMode](https://openmodelica.org/doc/OpenModelicaUsersGuide/latest/omchelptext.html#omcflag-daemode))

@@ -33,6 +33,7 @@ pipeline {
     booleanParam(name: 'wasm_web', defaultValue: false, description: 'master branch, with --simCodeTarget=wasm-jit (ryzen-9950x), simulated the way the web omc does: the driver and the linear and nonlinear solvers in wasm, the in-wasm libm, and external "C" only from prebuilt wasm libraries. Fills wasm-web. This is an experimental job that does not run on a fixed schedule.')
     booleanParam(name: 'wasm_fmu', defaultValue: false, description: 'master branch, with --simCodeTarget=wasm-jit (ryzen-9950x). Every model is exported once as an unzipped wasm FMU and simulated through both of its FMI 3.0 interfaces, filling wasm-jit-me (Model Exchange) and wasm-jit-cs (Co-Simulation). This is an experimental job that does not run on a fixed schedule.')
     booleanParam(name: 'c_plus_rust', defaultValue: false, description: 'master branch, with --simCodeTarget=C+Rust, filling c-plus-rust (ryzen-9950x). The C code generator emits what it does for --simCodeTarget=C; the executable links libSimulationRuntimeRust instead of libSimulationRuntimeC, so the difference against master is the simulation runtime alone. This is an experimental job that does not run on a fixed schedule.')
+    booleanParam(name: 'cranelift', defaultValue: false, description: 'master branch, with --simCodeTarget=cranelift, filling cranelift (ryzen-9950x). omc compiles the model to native code with Cranelift instead of a C compiler and links libSimulationRuntimeC, so the difference against master is the code generator alone. This is an experimental job that does not run on a fixed schedule.')
     booleanParam(name: 'omjlbackend', defaultValue: false, description: 'master branch, translated and simulated with OMBackend.jl, filling omjlbackend (ryzen-9950x). omc\'s frontend runs inside Julia through OMCompiler.jl, which lowers the flat model for OMBackend.jl. This is an experimental job that does not run on a fixed schedule.')
     string(name: 'omjlbackend_rev', defaultValue: '', description: 'The branch, tag or commit of OMBackend.jl the omjlbackend job simulates with. Left empty, the newest release in the General registry that the [compat] of OMCompiler.jl admits.')
     booleanParam(name: 'heavy_tests', defaultValue: false, description: 'master branch, runs one test at a time. That is, no parallel launching of tests. omc will use multiple threads for each test (-n=1 is not set unlike the other regression tests.), (r7945). This is an experimental job that does not run on a fixed schedule.')
@@ -405,6 +406,22 @@ pipeline {
           runRegressiontest('master', 'c-plus-rust', 'setCommandLineOptions("--simCodeTarget=C+Rust")', '', false, '', '', false, false)
         }
       }
+      stage('cranelift') {
+        agent {
+          node {
+            label 'ryzen-9950x'
+            customWorkspace 'ws/OpenModelicaLibraryTestingWork'
+          }
+        }
+        options { skipDefaultCheckout() }
+        when {
+          beforeAgent true
+          expression { params.cranelift }
+        }
+        steps {
+          runRegressiontest('master', 'cranelift', 'setCommandLineOptions("--simCodeTarget=cranelift")', '', false, '', '', false, false)
+        }
+      }
       stage('omjlbackend') {
         agent {
           node {
@@ -588,7 +605,7 @@ pipeline {
       }
       when {
         beforeAgent true
-        expression { params.v1_25 || params.v1_26 || params.v1_27 || params.v1_28 || params.master || params.conversion_script || params.report_ryzen_5950x_1 || params.report_ryzen_5950x_2 || params.newInst_newBackend || params.generateSymbolicJacobian || params.dataReconciliation || params.dataReconciliation_newBackend || params.heavy_tests || params.heavy_tests_wasm || params.fmi_v1_25 || params.fmi_v1_26 || params.fmi_v1_27 || params.fmi_v1_28 || params.fmi_master || params.newInst_daeMode || params.newBackend_daeMode || params.cpp || params.solvers || params.wasm_jit || params.wasm_fmu || params.wasm_web || params.c_plus_rust || params.omjlbackend}
+        expression { params.v1_25 || params.v1_26 || params.v1_27 || params.v1_28 || params.master || params.conversion_script || params.report_ryzen_5950x_1 || params.report_ryzen_5950x_2 || params.newInst_newBackend || params.generateSymbolicJacobian || params.dataReconciliation || params.dataReconciliation_newBackend || params.heavy_tests || params.heavy_tests_wasm || params.fmi_v1_25 || params.fmi_v1_26 || params.fmi_v1_27 || params.fmi_v1_28 || params.fmi_master || params.newInst_daeMode || params.newBackend_daeMode || params.cpp || params.solvers || params.wasm_jit || params.wasm_fmu || params.wasm_web || params.c_plus_rust || params.cranelift || params.omjlbackend}
       }
       environment {
         GITBRANCHES = 'maintenance/v1.20 maintenance/v1.21 maintenance/v1.22 maintenance/v1.23 maintenance/v1.24 maintenance/v1.25 maintenance/v1.26 maintenance/v1.27 maintenance/v1.28 master newInst-newBackend'
@@ -598,6 +615,7 @@ pipeline {
         GITBRANCHES_CPP = 'v1.19-cpp v1.20-cpp v1.21-cpp v1.22-cpp v1.23-cpp v1.24-cpp v1.25-cpp cpp v1.26-cpp v1.27-cpp v1.28-cpp'
         GITBRANCHES_WASM_JIT = 'wasm-jit-me wasm-jit-cs wasm-jit wasm-web'
         GITBRANCHES_C_PLUS_RUST = 'c-plus-rust'
+        GITBRANCHES_CRANELIFT = 'cranelift'
         GITBRANCHES_OMJLBACKEND = 'omjlbackend'
         GITBRANCHES_SPECIAL = 'master newInst-newBackend'
         PYTHONIOENCODING = 'utf-8'
@@ -621,8 +639,8 @@ pipeline {
 
         // The shell takes extraEmails from the environment, so its value is never
         // part of the command.
-        sh "./all-reports.py --email --extra-emails=\"\$extraEmails\" --omcgitdir=OpenModelica ${env.GITBRANCHES} ${env.GITBRANCHES_FMI} ${env.GITBRANCHES_DAE} ${env.GITBRANCHES_NEWBACKEND_DAE} ${env.GITBRANCHES_CPP} ${env.GITBRANCHES_WASM_JIT} ${env.GITBRANCHES_C_PLUS_RUST} ${env.GITBRANCHES_OMJLBACKEND} conversion heavy_tests heavy_tests_wasm generateSymbolicJacobian dataReconciliation dataReconciliation-newBackend gbode cvode dassl ida"
-        sh "./all-plots.py ${env.GITBRANCHES} ${env.GITBRANCHES_FMI} ${env.GITBRANCHES_DAE} ${env.GITBRANCHES_NEWBACKEND_DAE} ${env.GITBRANCHES_CPP} ${env.GITBRANCHES_WASM_JIT} ${env.GITBRANCHES_C_PLUS_RUST} ${env.GITBRANCHES_OMJLBACKEND} conversion heavy_tests heavy_tests_wasm generateSymbolicJacobian dataReconciliation dataReconciliation-newBackend gbode cvode dassl ida"
+        sh "./all-reports.py --email --extra-emails=\"\$extraEmails\" --omcgitdir=OpenModelica ${env.GITBRANCHES} ${env.GITBRANCHES_FMI} ${env.GITBRANCHES_DAE} ${env.GITBRANCHES_NEWBACKEND_DAE} ${env.GITBRANCHES_CPP} ${env.GITBRANCHES_WASM_JIT} ${env.GITBRANCHES_C_PLUS_RUST} ${env.GITBRANCHES_CRANELIFT} ${env.GITBRANCHES_OMJLBACKEND} conversion heavy_tests heavy_tests_wasm generateSymbolicJacobian dataReconciliation dataReconciliation-newBackend gbode cvode dassl ida"
+        sh "./all-plots.py ${env.GITBRANCHES} ${env.GITBRANCHES_FMI} ${env.GITBRANCHES_DAE} ${env.GITBRANCHES_NEWBACKEND_DAE} ${env.GITBRANCHES_CPP} ${env.GITBRANCHES_WASM_JIT} ${env.GITBRANCHES_C_PLUS_RUST} ${env.GITBRANCHES_CRANELIFT} ${env.GITBRANCHES_OMJLBACKEND} conversion heavy_tests heavy_tests_wasm generateSymbolicJacobian dataReconciliation dataReconciliation-newBackend gbode cvode dassl ida"
 
         // Recorded and announced only once they are up: a report the database
         // knows about is never generated again, so one that a later failure in
@@ -702,7 +720,7 @@ pipeline {
         sh "./report.py --branches='${env.GITBRANCHES_CPP}' configs/conf.json"
         sh "mv overview.html overview-c++.html"
 
-        sh "./report.py --branches='${env.GITBRANCHES} ${env.GITBRANCHES_C_PLUS_RUST}' configs/conf.json"
+        sh "./report.py --branches='${env.GITBRANCHES} ${env.GITBRANCHES_C_PLUS_RUST} ${env.GITBRANCHES_CRANELIFT}' configs/conf.json"
 
         sh 'date'
         sh 'find overview*.html history -type f | wc -l'
