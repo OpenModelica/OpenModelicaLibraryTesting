@@ -98,14 +98,15 @@ function buildSysimage(key::String, omhome::String, libraries::String)
                      "OMJLBACKEND_ENVIRONMENT" => ENVIRONMENT, "OMJLBACKEND_SYSIMAGE" => new,
                      "OMJLBACKEND_WORKLOAD" => joinpath(@__DIR__, "workload.jl"),
                      "OMJLBACKEND_OMHOME" => abspath(omhome), "OMJLBACKEND_LIBRARIES" => abspath(libraries))
-  #= Without one every model only starts slower, so a failure is not the end of the job. =#
-  if success(pipeline(cmd; stdout, stderr))
-    mv(new, SYSIMAGE; force = true)
-    write(SYSIMAGE_KEY, key)
-  else
-    println(stderr, "WARNING: compiling the sysimage failed; models load OMBackend.jl themselves")
+  #= A failure ends the setup. Without the sysimage every model loads and compiles OMBackend.jl
+     itself: the job would run several times as long, and its times would not compare with
+     those of a run that had one. =#
+  if !success(pipeline(cmd; stdout, stderr))
     rm(new; force = true)
+    error("Compiling the sysimage failed")
   end
+  mv(new, SYSIMAGE; force = true)
+  write(SYSIMAGE_KEY, key)
 end
 
 const KEY = sysimageKey()

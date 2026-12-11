@@ -424,7 +424,8 @@ pipeline {
             }
           }
           // master builds the Rust omc (rustCmakeFlags), which builds the library OMCompiler.jl loads.
-          runRegressiontest('master', 'omjlbackend', '', '', false, '', '', false, false, 0, 'configs/conf.json',
+          // The Modelica and ModelicaTest entries of configs/conf.json: about 80 minutes, where all of it takes about 7.5 hours.
+          runRegressiontest('master', 'omjlbackend', '', '', false, '', '', false, false, 0, 'configs/omjlbackend.json',
                             '', '.CI/testing', null, null, omJLBackendRev())
         }
       }
@@ -695,7 +696,7 @@ pipeline {
         sh "./report.py --branches='master ${env.GITBRANCHES_WASM_JIT}' configs/conf.json"
         sh "mv overview.html overview-wasm-jit.html"
 
-        sh "./report.py --branches='master ${env.GITBRANCHES_OMJLBACKEND}' configs/conf.json"
+        sh "./report.py --branches='master ${env.GITBRANCHES_OMJLBACKEND}' configs/omjlbackend.json"
         sh "mv overview.html overview-omjlbackend.html"
 
         sh "./report.py --branches='${env.GITBRANCHES_CPP}' configs/conf.json"
