@@ -606,15 +606,18 @@ def createOmcSessionNew():
     return OMCSessionZMQ()
   else:
     return createOmcSession()
-omc = createOmcSession()
+# omjlbackend has no session of the tested omc: that omc runs inside the Julia process, which gets
+# its flags and commands in the request (runOMJLBackend). Only the verifier (omc_new) is started.
+omc = None if isOMJLBackend else createOmcSession()
 omc_new = createOmcSessionNew()
 # A backstop only: sendExpressionTimeout enforces the phase deadlines by killing
 # omc, which this notices within a second.
 for session in (omc, omc_new):
-  guardSession(session, 2*(conf["ulimitOmc"]+conf["ulimitExe"]))
+  if session is not None:
+    guardSession(session, 2*(conf["ulimitOmc"]+conf["ulimitExe"]))
 
 cmd = 'setCommandLineOptions("%s")' % conf["omc_thread_cmd"]
-if not omc.sendExpression(cmd):
+if omc is not None and not omc.sendExpression(cmd):
   raise Exception('Could not send %s' % cmd)
 
 try:
@@ -627,7 +630,8 @@ runningTestsuiteFiles = False
 #  runningTestsuiteFiles = True
 
 # Hide errors for old-school running-testsuite flags...
-omc.sendExpression("getErrorString()", parsed = False)
+if omc is not None:
+  omc.sendExpression("getErrorString()", parsed = False)
 
 outputFormat="csv" if isOMJLBackend else "mat"
 referenceVars=[]
@@ -671,7 +675,7 @@ if regularFileExists(compareVarsFile) then
 """
 # print(variableFilter)
 
-for cmd in conf["customCommands"]:
+for cmd in ([] if omc is None else conf["customCommands"]):
   omc.sendExpression(str(cmd), parsed = False)
 
 # wasm-jit simulates inside omc, so omc needs the simulation environment.
@@ -679,16 +683,17 @@ if isWasmJit:
   for (name, value) in conf["environmentSimulation"]:
     omc.sendExpression('setEnvironmentVar("%s", "%s")' % (name, value.replace("\\","/")), parsed = False)
 
-if conf.get("optlevel"):
+if conf.get("optlevel") and omc is not None:
   cflags = omc.sendExpression("getCFlags()")
   cflags = cflags.replace("${MODELICAUSERCFLAGS}","").replace("-O0","").replace("-O1","").replace("-O2","").replace("-O3","").strip()
   cflags = re.sub(r"\s*-march=\S+", "", cflags).strip()
   cflags += " " + conf["optlevel"]
   omc.sendExpression(str("setCFlags(\"%s\")" % cflags), parsed = False)
 
-omc.sendExpression('setModelicaPath("%s")' % (libraries+MSLpath,), parsed = False)
+if omc is not None:
+  omc.sendExpression('setModelicaPath("%s")' % (libraries+MSLpath,), parsed = False)
 
-if conf.get("ulimitMemory"):
+if conf.get("ulimitMemory") and omc is not None:
   # Use at most 80% of the vmem for the GC heap; some memory will be used for other purposes than the GC itself
   # Note: Only works on 1.13+ OpenModelica; we still need to ulimit the process for safety
   omc.sendExpression(str("GC_set_max_heap_size(%d);" % (int(conf["ulimitMemory"]*1024*0.8))), parsed = False)
@@ -824,10 +829,7 @@ def runOMJLBackend(timeout):
 
   Returns its statistics: the seconds each phase it finished took, and the phase it
   failed in or was still running when it was killed."""
-  global omc, startTime, stopTime, tolerance, numberOfIntervals, stepSize
-  # Not needed any more, and a timeout signals every child of this process: the
-  # session would be killed with Julia and fail the next command sent to it.
-  omc = quit_omc(omc)
+  global startTime, stopTime, tolerance, numberOfIntervals, stepSize
   request = os.path.abspath("%s.omjlbackend.json" % conf["fileName"])
   statsFile = os.path.abspath("%s.omjlbackend.stats.json" % conf["fileName"])
   with open(request, "w") as fp:
@@ -875,7 +877,7 @@ def runOMJLBackend(timeout):
   return stats
 
 # TODO: Detect and handle the case where RT_CLOCK is not available in OMC
-total_before = omc.sendExpression("OpenModelica.Scripting.Internal.Time.timerTock(OpenModelica.Scripting.Internal.Time.RT_CLOCK_SIMULATE_TOTAL)")
+total_before = 0.0 if omc is None else omc.sendExpression("OpenModelica.Scripting.Internal.Time.timerTock(OpenModelica.Scripting.Internal.Time.RT_CLOCK_SIMULATE_TOTAL)")
 
 # The FMU is built once and simulated with every tool the job asked for, so
 # that testing FMPy no longer means building the same FMU a second time.  The
