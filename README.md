@@ -326,7 +326,6 @@ from `resources/<prefix>_flags.json` when it is instantiated, so an entry with
 ./test.py --branch=v1.27-fmi --fmi=true --fmuType=me_cs \
           --fmisimulator=OMSimulator=/path/to/OMSimulator \
           --fmisimulator=OMSimulator-cs-cvode=/path/to/OMSimulator \
-          --fmisimulator=OMSimulator-cs-euler=/path/to/OMSimulator \
           --fmisimulator='python3 -m fmpy' \
           configs/myConf.json
 ```
@@ -335,7 +334,6 @@ from `resources/<prefix>_flags.json` when it is instantiated, so an entry with
 | --- | --- | --- |
 | `OMSimulator` | Model Exchange | `v1.27-fmi` |
 | `OMSimulator-cs-cvode` | Co-Simulation, CVODE | `v1.27-fmi-cs-cvode` |
-| `OMSimulator-cs-euler` | Co-Simulation, Euler | `v1.27-fmi-cs-euler` |
 | `fmpy` | Model Exchange | `v1.27-fmi-fmpy` |
 
 FMI 3.0 is tested from the same build. When an entry has `"fmiVersion": "3.0"`,
