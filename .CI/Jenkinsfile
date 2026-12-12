@@ -25,8 +25,7 @@ pipeline {
     booleanParam(name: 'cpp_v1_27', defaultValue: false, description: 'maintenance/v1.27 branch, with --simCodeTarget=Cpp (ryzen-5950x-2).')
     booleanParam(name: 'cpp_v1_28', defaultValue: false, description: 'maintenance/v1.28 branch, with --simCodeTarget=Cpp (ryzen-5950x-2).')
     booleanParam(name: 'cpp', defaultValue: false, description: 'master branch, with --simCodeTarget=Cpp (ryzen-5950x-2).')
-    booleanParam(name: 'report_ryzen_5950x_1', defaultValue: false, description: 'Generate a report for ryzen-5950x-1 without running the tests')
-    booleanParam(name: 'report_ryzen_5950x_2', defaultValue: false, description: 'Generate a report for ryzen-5950x-2 without running the tests')
+    booleanParam(name: 'report', defaultValue: false, description: 'Generate a report without running the tests')
 
     booleanParam(name: 'conversion_script', defaultValue: false, description: 'master branch with conversion script from MSL 3 to 4 (ryzen-5950x-1). This is an experimental job that does not run on a fixed schedule.')
     booleanParam(name: 'solvers', defaultValue: false, description: 'master branch, simulated with -s cvode, -s dassl, -s gbode and -s ida (ryzen-9950x). This is an experimental job that does not run on a fixed schedule.')
@@ -610,7 +609,7 @@ pipeline {
       }
       when {
         beforeAgent true
-        expression { params.v1_25 || params.v1_26 || params.v1_27 || params.v1_28 || params.master || params.conversion_script || params.report_ryzen_5950x_1 || params.report_ryzen_5950x_2 || params.newInst_newBackend || params.generateSymbolicJacobian || params.dataReconciliation || params.dataReconciliation_newBackend || params.heavy_tests || params.heavy_tests_wasm || params.fmi_v1_25 || params.fmi_v1_26 || params.fmi_v1_27 || params.fmi_v1_28 || params.fmi_master || params.newInst_daeMode || params.newBackend_daeMode || params.cpp || params.solvers || params.wasm_jit || params.wasm_fmu || params.wasm_web || params.c_plus_rust || params.cranelift || params.omjlbackend}
+        expression { params.v1_25 || params.v1_26 || params.v1_27 || params.v1_28 || params.master || params.conversion_script || params.report || params.newInst_newBackend || params.generateSymbolicJacobian || params.dataReconciliation || params.dataReconciliation_newBackend || params.heavy_tests || params.heavy_tests_wasm || params.fmi_v1_25 || params.fmi_v1_26 || params.fmi_v1_27 || params.fmi_v1_28 || params.fmi_master || params.newInst_daeMode || params.newBackend_daeMode || params.cpp || params.solvers || params.wasm_jit || params.wasm_fmu || params.wasm_web || params.c_plus_rust || params.cranelift || params.omjlbackend}
       }
       environment {
         GITBRANCHES = 'maintenance/v1.20 maintenance/v1.21 maintenance/v1.22 maintenance/v1.23 maintenance/v1.24 maintenance/v1.25 maintenance/v1.26 maintenance/v1.27 maintenance/v1.28 master newInst-newBackend'
@@ -716,7 +715,7 @@ pipeline {
         // simulation path, the two FMI 3.0 interfaces of one exported wasm FMU,
         // which share an export and differ only in simulation and verification,
         // and the web omc's in-wasm path.
-        sh "./report.py --branches='master ${env.GITBRANCHES_WASM_JIT}' configs/conf.json"
+        sh "./report.py --branches='master ${env.GITBRANCHES_CRANELIFT} ${env.GITBRANCHES_WASM_JIT}' configs/conf.json"
         sh "mv overview.html overview-wasm-jit.html"
 
         sh "./report.py --branches='master ${env.GITBRANCHES_OMJLBACKEND}' configs/omjlbackend.json"
