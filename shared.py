@@ -50,8 +50,9 @@ def diffSimulationResultsOptions(conf):
   opts.append(("tube", tube))
   return opts
 
-def omJLBackendCommand(julia, directory, *args, memoryLimitKB=None):
-  """omjlbackend/simulate.jl run in the environment omjlbackend/setup.jl prepared in that directory.
+def omJLBackendCommand(julia, directory, *args, memoryLimitKB=None, script="simulate.jl"):
+  """omjlbackend/simulate.jl (or `script`: worker.jl) run in the environment omjlbackend/setup.jl
+  prepared in that directory.
 
   memoryLimitKB is the ulimit -v the process runs under: Julia's GC is told to keep its heap
   within 80% of it, as testmodel.py caps omc's GC heap (GC_set_max_heap_size)."""
@@ -60,7 +61,7 @@ def omJLBackendCommand(julia, directory, *args, memoryLimitKB=None):
   return [julia, "--project=%s" % os.path.join(directory, "environment"), "--startup-file=no", "--history-file=no",
           # Never precompile: thousands of parallel processes would queue to write the same depot.
           "--compiled-modules=existing", "--threads=1"] + heapSizeHint + ["--sysimage=%s" % f for f in sysimage] + \
-         [os.path.join(os.path.dirname(os.path.abspath(__file__)), "omjlbackend", "simulate.jl")] + list(args)
+         [os.path.join(os.path.dirname(os.path.abspath(__file__)), "omjlbackend", script)] + list(args)
 
 def omJLBackendEnvironment(directory):
   """JULIA_DEPOT_PATH, and one BLAS thread: test.py runs a model per core, and a BLAS sized for the
