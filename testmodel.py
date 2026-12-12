@@ -841,8 +841,8 @@ def runOMJLBackendWorker(request, timeout, slots):
   sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "omjlbackend"))
   import workerclient
   limit = conf.get("ulimitMemory")
-  # It ends, and the next model starts a new one, before the memory the models leave in it (the
-  # code Julia compiled for them is not freed) nears the limit a model's own process runs under.
+  # It ends, and the next model starts a new one, before the memory the models leave in it (omc
+  # keeps memory for every instantiation) nears the limit a model's own process runs under.
   limits = ["--max-rss-mb=%d" % (limit*0.5/1024), "--max-vsize-mb=%d" % (limit*0.75/1024)] if limit else []
   command = shared.omJLBackendCommand(conf["julia"], conf["omjlbackend"], "--owner=%d" % omJLBackendOwner(), *limits,
                                       memoryLimitKB=limit, script="worker.jl")
