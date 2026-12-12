@@ -43,6 +43,7 @@ parser.add_argument('--reference_tube', default='', help="Compare every library'
 parser.add_argument('--reference_tolerance', type=float, default=None, help="The tolerance (rangeDelta) of the rectangle and ellipse tubes for every library instead of its reference_tolerance. Without either, diffSimulationResults uses its default, which is that of csv-compare.")
 parser.add_argument('--omjlbackend', default='', help="Translate and simulate every model with OMBackend.jl instead of omc's own backend, reading the flat model of the tested omc's frontend through OMCompiler.jl (an omc built with -DOM_OMC_ENABLE_RUST=ON). The value is the directory omJLBackend/setup.jl prepared. Each model runs in a Julia process of its own and writes a CSV result file.")
 parser.add_argument('--julia', default='julia', help="The Julia executable --omjlbackend runs.")
+parser.add_argument('--omjlbackend-workers', dest='omjlbackendWorkers', type=int, default=0, help="With --omjlbackend: run the models in this many Julia processes that stay between models (omjlbackend/worker.jl) instead of a process per model. A process ends, and the next model starts a new one, when its memory passes half of the model's virtual memory limit. 0: a process per model.")
 parser.add_argument('--solverflags', default='', help="Simulate every model with the simflags of this configs/solvers.json entry, followed by --extrasimflags so that those can override them. Unlike --solver the results stay in --branch, and it works for every simCodeTarget, wasm-jit included.")
 parser.add_argument('--ulimitvmem', help="Virtual memory limit (in kB) (linux only)", type=int, default=8*1024*1024)
 parser.add_argument('--heavyjobs', help="How many of the models listed in --heavymodels may run at the same time. They are the handful that need gigabytes each, and running sixteen of them together is what takes the machine out of memory.", type=int, default=4)
@@ -85,6 +86,9 @@ fmisimulator = fmisimulators[0][1] if fmisimulators else None
 wasmfmurunners = shared.parseWasmFmuRunners(args.wasmfmu)
 solvers = shared.parseSolvers(args.solver)
 omJLBackend = os.path.abspath(args.omjlbackend) if args.omjlbackend else ""
+if omJLBackend and args.omjlbackendWorkers > 0:
+  # read by testmodel.py, which test.py starts with this environment
+  os.environ["OMJLBACKEND_WORKERS"] = str(args.omjlbackendWorkers)
 if len([x for x in (fmisimulators, wasmfmurunners, solvers) if x]) > 1:
   raise Exception("--fmisimulator, --wasmfmu and --solver each fan one build out into several "
                   "result branches; a job runs one of them, not several.")

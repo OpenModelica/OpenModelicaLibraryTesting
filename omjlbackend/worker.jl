@@ -6,9 +6,9 @@
 
    What a model's own process did, it does per request: the working directory, the environment, and
    what it prints (omc's messages too) into the model's .sim file. The libraries are loaded once.
-   After each model it drops what OMBackend.jl kept of it and collects; Julia does not free the code
-   it compiled for a model, so the process ends (and the next request starts a new one) when its
-   memory passes a limit or it has run --max-models. It also ends when it has been idle for --idle
+   After each model it drops what OMBackend.jl kept of it and collects. The process still grows with
+   every model (most of it outside Julia's heap: omc keeps memory for every instantiation), so it ends
+   (and the next request starts a new one) when its memory passes a limit or it has run --max-models. It also ends when it has been idle for --idle
    seconds, when the process that owns the run (--owner, test.py) is gone, and when a request asks
    for other libraries than it has loaded. =#
 

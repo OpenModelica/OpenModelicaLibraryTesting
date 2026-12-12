@@ -40,6 +40,7 @@ pipeline {
     booleanParam(name: 'omjlbackend', defaultValue: false, description: 'master branch, translated and simulated with OMBackend.jl, filling omjlbackend (ryzen-9950x). omc\'s frontend runs inside Julia through OMCompiler.jl, which lowers the flat model for OMBackend.jl. This is an experimental job that does not run on a fixed schedule.')
     string(name: 'omjlbackend_rev', defaultValue: '', description: 'The branch, tag or commit of OMBackend.jl the omjlbackend job simulates with. Left empty, the newest release in the General registry that the [compat] of OMCompiler.jl admits.')
     string(name: 'omjlbackend_config', defaultValue: 'configs/omjlbackend.json', description: 'What the omjlbackend job tests. The default has the Modelica and ModelicaTest entries of configs/conf.json (about 80 minutes); configs/conf.json is every library (about 7.5 hours).')
+    string(name: 'omjlbackend_workers', defaultValue: '0', description: 'The omjlbackend job runs its models in this many Julia processes that stay between models, instead of a process per model. A process is restarted when its memory passes half of a model\'s limit. 0: a process per model. An experiment: compare the times and the results with a run at 0.')
     booleanParam(name: 'heavy_tests', defaultValue: false, description: 'master branch, runs one test at a time. That is, no parallel launching of tests. omc will use multiple threads for each test (-n=1 is not set unlike the other regression tests.), (r7945). This is an experimental job that does not run on a fixed schedule.')
     booleanParam(name: 'heavy_tests_wasm', defaultValue: false, description: 'heavy_tests with --simCodeTarget=wasm-jit, filling heavy_tests_wasm (r7945). Its results are in the heavy_tests report. This is an experimental job that does not run on a fixed schedule.')
 
@@ -447,9 +448,12 @@ pipeline {
             if (!(omJLBackendConfig() ==~ /configs\/[A-Za-z0-9_.+-]+\.json/)) {
               error "omjlbackend_config has to be a file of configs/; got '${omJLBackendConfig()}'"
             }
+            if (!(omJLBackendWorkers() ==~ /[0-9]{1,3}/)) {
+              error "omjlbackend_workers has to be a number; got '${omJLBackendWorkers()}'"
+            }
           }
           // master builds the Rust omc (rustCmakeFlags), which builds the library OMCompiler.jl loads.
-          runRegressiontest('master', 'omjlbackend', '', '', false, '', '', false, false, 0, omJLBackendConfig(),
+          runRegressiontest('master', 'omjlbackend', '', '', false, '', omJLBackendWorkers() == '0' ? '' : "--omjlbackend-workers=${omJLBackendWorkers()}", false, false, 0, omJLBackendConfig(),
                             '', '.CI/testing', null, null, omJLBackendRev())
         }
       }
@@ -832,6 +836,10 @@ def omJLBackendRev() {
 
 def omJLBackendConfig() {
   return (params.omjlbackend_config ?: 'configs/omjlbackend.json').trim()
+}
+
+def omJLBackendWorkers() {
+  return (params.omjlbackend_workers ?: '0').trim()
 }
 
 def pullRequestTarget() {
