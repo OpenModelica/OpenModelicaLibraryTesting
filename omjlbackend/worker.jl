@@ -30,7 +30,7 @@ const SOCKET = only(filter(a -> !startswith(a, "--"), ARGS))
 const OWNER = option("owner", 0)
 const IDLE = option("idle", 120.0)
 const MAX_MODELS = option("max-models", 500)
-const MAX_RSS_MB = option("max-rss-mb", 6000.0)
+const MAX_RSS_MB = option("max-rss-mb", 3000.0)
 const MAX_VSIZE_MB = option("max-vsize-mb", Inf)
 
 #= Resident and virtual memory of this process in MB (0.0 where it cannot be read). The resident
@@ -62,6 +62,10 @@ libraryKey(req)::Any = (req["omhome"], req["modelicaPath"], String.(req["loadFil
 
 struct OtherLibraries <: Exception end
 
+#= Set where the process is not to take another model: the libraries did not load whole (omc keeps
+   what did load), or a model ran out of memory or stack in it. =#
+const BROKEN = Ref{String}("")
+
 #= run.jl's runModel with the libraries loaded once (no --coldhot here: that is a model's own process) =#
 function runModelWarm(r::Run)
   local req = r.request
@@ -70,15 +74,20 @@ function runModelWarm(r::Run)
   (LOADED[] === nothing || LOADED[] == key) || throw(OtherLibraries())
   H.phase(r, "parsing") do
     if LOADED[] === nothing
-      H.startOMC(req["omhome"])
-      H.evaluate("setModelicaPath(\"$(escape_string(req["modelicaPath"]))\")")
-      for f in req["loadFiles"]
-        H.evaluate("loadFile(\"$(escape_string(f))\", uses=false)") == "true" || error("Failed to load $f")
-      end
-      isempty(req["loadFiles"]) || H.checkLoaded(r)
-      PACKAGES[] = get(r.stats, "packages", nothing)
-      for cmd in req["commands"]
-        H.evaluate(cmd)
+      try
+        H.startOMC(req["omhome"])
+        H.evaluate("setModelicaPath(\"$(escape_string(req["modelicaPath"]))\")")
+        for f in req["loadFiles"]
+          H.evaluate("loadFile(\"$(escape_string(f))\", uses=false)") == "true" || error("Failed to load $f")
+        end
+        isempty(req["loadFiles"]) || H.checkLoaded(r)
+        PACKAGES[] = get(r.stats, "packages", nothing)
+        for cmd in req["commands"]
+          H.evaluate(cmd)
+        end
+      catch
+        BROKEN[] = "the libraries did not load"
+        rethrow()
       end
       LOADED[] = key
     else
@@ -111,7 +120,10 @@ function handle(message::AbstractDict, models::Int)::Dict{String, Any}
             catch e
               if e isa OtherLibraries
                 other = true
-              elseif !(e isa PhaseFailed)
+              elseif e isa PhaseFailed
+                (occursin("OutOfMemoryError", e.message) || occursin("StackOverflowError", e.message)) &&
+                  (BROKEN[] = "out of memory or stack in " * e.phase)
+              else
                 println("Failed: ", sprint(showerror, e))
                 Base.show_backtrace(stdout, catch_backtrace())
                 println()
@@ -121,6 +133,8 @@ function handle(message::AbstractDict, models::Int)::Dict{String, Any}
         end
       end
       flush(stdout); flush(stderr)
+      #= what omc and C libraries still buffer belongs to this model's file too =#
+      Libc.flush_cstdio()
     end
   end
   #= nothing of the model kept: its builds, generated code, compiled Modelica functions, tables =#
@@ -136,6 +150,8 @@ function handle(message::AbstractDict, models::Int)::Dict{String, Any}
   if other
     reply["restart"] = "other libraries"
     reply["retry"] = true
+  elseif !isempty(BROKEN[])
+    reply["restart"] = BROKEN[]
   elseif models >= MAX_MODELS
     reply["restart"] = "$(models) models"
   elseif rss > MAX_RSS_MB
@@ -197,8 +213,11 @@ function serve()
     end
   finally
     close(server)
-    rm(SOCKET; force = true)
-    rm(SOCKET * ".pid"; force = true)
+    #= only its own: a worker that was slow to start may have been replaced in its slot =#
+    if (try strip(read(SOCKET * ".pid", String)) catch; "" end) == string(getpid())
+      rm(SOCKET; force = true)
+      rm(SOCKET * ".pid"; force = true)
+    end
   end
   println("worker ", getpid(), " ends: ", reason, ", ", models, " models")
 end

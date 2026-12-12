@@ -837,13 +837,17 @@ def omJLBackendOwner():
 def runOMJLBackendWorker(request, timeout, slots):
   """The model sent to a Julia process that stays between models (omjlbackend/worker.jl), one of
   `slots` beside the job's environment. False when none can take it: it runs in a process of its
-  own then. Raises TimeoutError as checkOutputTimeout does."""
+  own then. Raises TimeoutError as checkOutputTimeout does: when the model did not finish in time,
+  when the worker died under it, and when the model failed."""
   sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "omjlbackend"))
   import workerclient
   limit = conf.get("ulimitMemory")
   # It ends, and the next model starts a new one, before the memory the models leave in it (omc
-  # keeps memory for every instantiation) nears the limit a model's own process runs under.
-  limits = ["--max-rss-mb=%d" % (limit*0.5/1024), "--max-vsize-mb=%d" % (limit*0.75/1024)] if limit else []
+  # keeps memory for every instantiation) takes what a model needs: a fixed resident size, and a
+  # virtual size that leaves a quarter of the limit a model's own process runs under.
+  limits = ["--max-rss-mb=%d" % int(os.environ.get("OMJLBACKEND_WORKER_RSS_MB") or 3000)]
+  if limit:
+    limits.append("--max-vsize-mb=%d" % (limit*0.75/1024))
   command = shared.omJLBackendCommand(conf["julia"], conf["omjlbackend"], "--owner=%d" % omJLBackendOwner(), *limits,
                                       memoryLimitKB=limit, script="worker.jl")
   env = os.environ.copy()
@@ -851,19 +855,30 @@ def runOMJLBackendWorker(request, timeout, slots):
     env[e[0]] = e[1]
   message = {"request": request, "log": os.path.abspath(simFile), "cwd": os.getcwd(),
              "env": dict([("OMJL_LOG_DIR", os.environ["OMJL_LOG_DIR"])] + [(e[0], e[1]) for e in conf["environmentSimulation"]])}
+  # A worker has one set of libraries loaded: what worker.jl's libraryKey reads of the request.
+  with open(request) as fp:
+    req = json.load(fp)
+  key = json.dumps([req["omhome"], req["modelicaPath"], req["loadFiles"], req["commands"]])
   with open(errFile, 'a+') as fp:
     fp.write("omjlbackend/worker.jl: %s [Timeout %s]\n" % (" ".join(shlex.quote(a) for a in command), timeout))
   try:
-    reply = workerclient.run(os.path.join(conf["omjlbackend"], "workers"), command, message, timeout, slots, env)
+    reply = workerclient.run(os.path.join(conf["omjlbackend"], "workers"), command, message, timeout, slots, env, key=key)
   except workerclient.Unavailable as e:
     with open(errFile, 'a+') as fp:
       fp.write("No worker: %s\n" % e)
     return False
+  except workerclient.Failed as e:
+    # this module's TimeoutError, which runOMJLBackend catches (workerclient has no builtin one)
+    raise TimeoutError("omjlbackend/worker.jl: %s" % e)
+  finally:
+    # what simulate.jl's own process may print (head -c 1048576)
+    if os.path.exists(simFile) and os.path.getsize(simFile) > 1048576 + 4096:
+      os.truncate(simFile, 1048576 + 4096)
   with open(errFile, 'a+') as fp:
     fp.write("omjlbackend/worker.jl: %s\n" % json.dumps(reply))
-  # what simulate.jl's own process may print (head -c 1048576)
-  if os.path.getsize(simFile) > 1048576 + 4096:
-    os.truncate(simFile, 1048576 + 4096)
+  if reply.get("status") != 0:
+    # as simulate.jl's exit code 1 is for a process of the model's own
+    raise TimeoutError("omjlbackend/worker.jl: status %s" % reply.get("status"))
   return True
 
 def runOMJLBackend(timeout):
