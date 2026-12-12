@@ -501,6 +501,7 @@ execstat = {
   "phase":0,
   "maxrss":0, # bytes resident at once across omc, compilers and executable
   "nonstandard":[], # the --allowNonStandardModelica options the translation needed
+  "workarounds":[], # what the testing changed to build invalid library code
   # One entry per runner beyond the first, which reports itself in the keys
   # above; see configs/fmi-simulators.json, wasm-fmu-runners.json, solvers.json.
   "simulators":{}
@@ -1035,6 +1036,36 @@ with open(errFile, 'a+') as fp:
 if execstat["phase"] < 4:
   writeResultAndExit(0)
 
+undeclaredRe = re.compile(r"error: (?:call to undeclared function|use of undeclared identifier|implicit declaration of function|'\w+' undeclared)")
+
+def undeclaredInInclude(output):
+  """The compiler errors of a build that failed because the Include code declares
+  its functions only when OPENMODELICA_H_ is defined. The C target includes
+  openmodelica.h before the Include code; cranelift compiles it alone."""
+  source = "%s_includes.c" % conf["fileName"]
+  try:
+    with open(source, errors="replace") as fp:
+      if "OPENMODELICA_H_" not in fp.read():
+        return []
+  except OSError:
+    return []
+  return [l for l in output.splitlines() if l.startswith(source + ":") and undeclaredRe.search(l)]
+
+def make():
+  cmd = "make -j%s -f %s.makefile" % (conf["procCCompile"], conf["fileName"])
+  try:
+    return checkOutputTimeout(cmd, conf["ulimitOmc"], conf)
+  except TimeoutError as e:
+    errors = undeclaredInInclude(str(e)) if conf.get("includeNeedsOpenModelicaH") and conf["simCodeTarget"] == "cranelift" else []
+    if not errors:
+      raise
+  workaround = 'MODELICAUSERCFLAGS="-include openmodelica.h"'
+  execstat["workarounds"].append(workaround)
+  with open(errFile, 'a+') as fp:
+    fp.write("The Include code declares these functions only if OPENMODELICA_H_ is defined:\n%s\n" % "\n".join(errors))
+    fp.write("Workaround: building again with %s. The model is marked invalid.\n" % workaround)
+  return checkOutputTimeout("%s %s" % (cmd, workaround), conf["ulimitOmc"], conf)
+
 start=monotonic()
 try:
   if conf.get("fmi") or useWasmFmu:
@@ -1066,7 +1097,7 @@ try:
     if isWin:
       res = checkOutputTimeout("\"%s\\share\\omc\\scripts\\Compile.bat\" %s gcc %s parallel dynamic 24 0" % (conf["omhome"], conf["fileName"], msysEnvironment), conf["ulimitOmc"], conf)
     else:
-      res = checkOutputTimeout("make -j%s -f %s.makefile" % (conf["procCCompile"], conf["fileName"]), conf["ulimitOmc"], conf)
+      res = make()
 
     execstat["build"] = monotonic()-start
     execstat["phase"] = 5

@@ -288,6 +288,7 @@
   },
   {
     "library":"ClaRa",
+    "includeNeedsOpenModelicaH":true,
     "ulimitOmc":800,
     "referenceFileExtension":"mat",
     "referenceFileNameDelimiter":".",
@@ -300,6 +301,7 @@
   },
   {
     "library":"ClaRa",
+    "includeNeedsOpenModelicaH":true,
     "ulimitOmc":800,
     "libraryVersion":"main",
     "libraryVersionNameForTests":"dev",
@@ -624,6 +626,7 @@
   },
   {
     "library":"TILMedia",
+    "includeNeedsOpenModelicaH":true,
     "libraryVersion":"main",
     "libraryVersionNameForTests":"",
     "extraLibraries":[
@@ -632,6 +635,7 @@
   },
   {
     "library":"TILMedia_AddOn_Tests",
+    "includeNeedsOpenModelicaH":true,
     "libraryVersion":"main",
     "libraryVersionNameForTests":"",
     "extraLibraries":[
@@ -671,6 +675,7 @@
   },
   {
     "library":"TransiEnt",
+    "includeNeedsOpenModelicaH":true,
     "libraryVersion":"master",
     "libraryVersionNameForTests":"",
     "extraCustomCommands":
