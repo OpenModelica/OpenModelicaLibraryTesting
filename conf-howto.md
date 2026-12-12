@@ -11,6 +11,10 @@ For each test entry, there are several fields:
 - `referenceFilePreprocessor`: rewrites each reference file before it is used; the
   models are compared against the rewritten copy. `quoteCsvHeader` puts the names of a
   CSV header in quotes, for files that write `time,a[1,2]` instead of `"time","a[1,2]"`
+- `includeNeedsOpenModelicaH`: the Include code of the library declares its external functions only if
+  `OPENMODELICA_H_` is defined. The C target includes `openmodelica.h` first, but `--simCodeTarget=cranelift`
+  compiles the Include code alone. If the cranelift build then fails with undeclared functions, the model is
+  built again with `MODELICAUSERCFLAGS="-include openmodelica.h"` and marked invalid
 
 There are many other fields to manage reference results, that can be either stored locally on the server, or fetched from a remote GIT repository,
 and for providing extra flags and settings to OMC when running the tests. Please refer to [conf.json](configs/conf.json) for more examples, and to

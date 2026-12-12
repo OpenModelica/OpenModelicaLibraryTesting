@@ -1278,7 +1278,7 @@ def resultValues(model, libname, data, simulator=None):
     simulated.get("phase") or 0,
     data.get("parsing") or 0.0,
     data.get("maxrss") or 0,
-    1 if data.get("nonstandard") else 0,
+    1 if shared.isInvalid(data) else 0,
     1 if drExtracted(data) else 0
   )
 
@@ -1416,11 +1416,11 @@ def drSummary(conf, stats):
           "<th>Reconciliation result</th>")
 
 def invalidCross(data):
-  """A red cross for a model that needs non-standard Modelica, naming what it needs."""
-  options = data.get("nonstandard") or []
-  if not options:
+  """A red cross for a model that needs non-standard Modelica or a workaround, naming what it needs."""
+  needs = ["--allowNonStandardModelica=%s" % o for o in data.get("nonstandard") or []] + (data.get("workarounds") or [])
+  if not needs:
     return ""
-  return '<span class="cross" title="%s">&#x2718;</span> ' % html.escape(" ".join("--allowNonStandardModelica=%s" % o for o in options))
+  return '<span class="cross" title="%s">&#x2718;</span> ' % html.escape(" ".join(needs))
 
 def checkPhase(phase, n):
   if phase >= n:
@@ -1644,7 +1644,7 @@ for (resultBranch, runner) in resultBranches:
     testsHTML = "\n".join(['<tr%s><td>%s%s%s%s</td><td bgcolor="%s">%s</td>%s<td bgcolor="%s">%s</td>%s<td bgcolor="%s">%s</td><td>%s</td><td bgcolor="%s">%s</td><td bgcolor="%s">%s</td><td bgcolor="%s">%s</td><td bgcolor="%s">%s</td><td bgcolor="%s">%s</td><td>%s</td></tr>\n' %
       (lambda filename_prefix, errPrefix, diff:
         (
-        ' class="invalid"' if s[3].get("nonstandard") else "",
+        ' class="invalid"' if shared.isInvalid(s[3]) else "",
         invalidCross(s[3]),
         ('<a href="%s">%s</a>' % (errPrefix + ".err", html.escape(s[1]))) if is_non_zero_file(errPrefix + ".err") else html.escape(s[1]),
         (' (<a href="%s">sim</a>)' % (filename_prefix + ".sim")) if is_non_zero_file(filename_prefix + suffix + ".sim") else "",
@@ -1675,7 +1675,7 @@ for (resultBranch, runner) in resultBranches:
       ))(filename_prefix="files/%s_%s" % (s[2], s[1]), errPrefix="files/%s_%s" % (s[2], s[1]), diff=s[3].get("diff"))
       for s in natsorted(stats, key=lambda s: s[1])])
     numSucceeded = [len(stats)] + [sum(1 if s[3]["phase"]>=i else 0 for s in stats) for i in range(1,8)]
-    numInvalid = sum(1 for s in stats if s[3].get("nonstandard"))
+    numInvalid = sum(1 for s in stats if shared.isInvalid(s[3]))
 
     gitReferenceFilesVersion = referenceFilesVersion(conf.get("referenceFiles"))
 
@@ -1711,7 +1711,7 @@ for (resultBranch, runner) in resultBranches:
       (u"#Total#", html.escape(str(numSucceeded[0]))),
       (u"#InvalidClass#", ' class="invalid"' if numInvalid else ""),
       (u"#Invalid#", str(numInvalid)),
-      (u"#invalidNote#", '<p>A model marked <span class="cross">&#x2718;</span> is invalid: omc translates it only because --warnNonStandardModelica turns the errors of non-standard Modelica into warnings. Hover over the cross to see which --allowNonStandardModelica options it needs.</p>' if numInvalid else ""),
+      (u"#invalidNote#", '<p>A model marked <span class="cross">&#x2718;</span> is invalid: omc translates it only because --warnNonStandardModelica turns the errors of non-standard Modelica into warnings, or it builds only with a workaround of the testing. Hover over the cross to see which --allowNonStandardModelica options or workarounds it needs.</p>' if numInvalid else ""),
       (u"#FrontendColor#", checkNumSucceeded(numSucceeded, 1)),
       (u"#BackendColor#", checkNumSucceeded(numSucceeded, 2)),
       (u"#SimCodeColor#", checkNumSucceeded(numSucceeded, 3)),

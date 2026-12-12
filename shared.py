@@ -25,6 +25,10 @@ DEFAULT_ULIMIT_EXE = 240
 # The tag omc --warnNonStandardModelica adds to the warning for non-standard Modelica.
 nonStandardRe = re.compile(r"\[Non-standard Modelica: --allowNonStandardModelica=(\w+)\]")
 
+def isInvalid(data):
+  """Whether a model needed non-standard Modelica or a workaround of the testing."""
+  return bool(data.get("nonstandard") or data.get("workarounds"))
+
 simCodeTargetRe = re.compile('--simCodeTarget=([^"\'\\s,;)]+)')
 
 def simCodeTargetFromCommands(target, commands):

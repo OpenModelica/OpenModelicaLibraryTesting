@@ -96,7 +96,8 @@
   <div class="stat invalid"><span class="value">#numinvalid#</span><span class="name">invalid models</span></div>
 </div>
 <p class="note">A model is invalid if the newest run of #invalidBranch# on its library translated it only because
---warnNonStandardModelica turned the errors of non-standard Modelica into warnings. The buttons at the top
+--warnNonStandardModelica turned the errors of non-standard Modelica into warnings, or built it only with a
+workaround of the testing. The buttons at the top
 select if the counts and times leave the invalid models out (the default), include them, or count only them.</p>
 <h2>Tested branches</h2>
 <div id="branches" data-view="valid">
