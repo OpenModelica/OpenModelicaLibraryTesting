@@ -890,10 +890,6 @@ for (library,conf) in configs:
   # conf["loadFiles"] = sorted(omc.sendExpression("{getSourceFile(cl) for cl in getClassNames()}"))
   conf["loadFiles"] = omc.sendExpression("{getSourceFile(cl) for cl in getClassNames()}")
 
-  if not (omc.sendExpression('setCommandLineOptions("-g=MetaModelica")') or omc.sendExpression('setCommandLineOptions("+g=Modelica")')):
-    print("Failed to set MetaModelica grammar")
-    sys.exit(1)
-
   try:
     conf["libraryLocation"]=omc.sendExpression('uriToFilename("modelica://%s/")' % library)
     conf["resourceLocation"]=omc.sendExpression('uriToFilename("modelica://%s/Resources")' % library)
@@ -949,7 +945,9 @@ for (library,conf) in configs:
   if omJLBackend:
     conf["libraryVersionRevision"] = conf["libraryVersionRevision"] + " " + omJLBackendVersion
     conf["libraryLastChange"] = conf["libraryLastChange"] + " " + omJLBackendVersion
-  res=omc.sendExpression('{c for c guard isExperiment(c) and not regexBool(typeNameString(x), "^Modelica_Synchronous\\.WorkInProgress") in getClassNames(%s, recursive=true)}' % library)
+  classNames = omc.sendExpression('getClassNames(%s, recursive=true)' % library)
+  experiments = omc.sendExpression('{isExperiment(c) for c in getClassNames(%s, recursive=true)}' % library)
+  res = [c for (c, experiment) in zip(classNames, experiments) if experiment]
   if conf.get("ignoreModelPrefix"):
     if isinstance(conf["ignoreModelPrefix"], list):
       prefixes = conf["ignoreModelPrefix"]
