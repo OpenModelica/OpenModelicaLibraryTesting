@@ -6,7 +6,9 @@
 
 const STARTED = time_ns() / 1e9   #= seconds(), which run.jl defines =#
 
-include(joinpath(@__DIR__, "run.jl"))
+#= run.jl, as the package setup.jl put into the environment and the sysimage =#
+import Logging, OMBackend, OMCompiler
+using OMJLBackendHarness: PhaseFailed, Run, runModel, seconds
 
 #= OMBackend's tree hash tells a commit of a branch (setup.jl --rev) from the release of the same
    version. =#

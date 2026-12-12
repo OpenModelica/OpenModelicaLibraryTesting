@@ -606,15 +606,18 @@ def createOmcSessionNew():
     return OMCSessionZMQ()
   else:
     return createOmcSession()
-omc = createOmcSession()
+# omjlbackend has no session of the tested omc: that omc runs inside the Julia process, which gets
+# its flags and commands in the request (runOMJLBackend). Only the verifier (omc_new) is started.
+omc = None if isOMJLBackend else createOmcSession()
 omc_new = createOmcSessionNew()
 # A backstop only: sendExpressionTimeout enforces the phase deadlines by killing
 # omc, which this notices within a second.
 for session in (omc, omc_new):
-  guardSession(session, 2*(conf["ulimitOmc"]+conf["ulimitExe"]))
+  if session is not None:
+    guardSession(session, 2*(conf["ulimitOmc"]+conf["ulimitExe"]))
 
 cmd = 'setCommandLineOptions("%s")' % conf["omc_thread_cmd"]
-if not omc.sendExpression(cmd):
+if omc is not None and not omc.sendExpression(cmd):
   raise Exception('Could not send %s' % cmd)
 
 try:
@@ -627,7 +630,8 @@ runningTestsuiteFiles = False
 #  runningTestsuiteFiles = True
 
 # Hide errors for old-school running-testsuite flags...
-omc.sendExpression("getErrorString()", parsed = False)
+if omc is not None:
+  omc.sendExpression("getErrorString()", parsed = False)
 
 outputFormat="csv" if isOMJLBackend else "mat"
 referenceVars=[]
@@ -671,7 +675,7 @@ if regularFileExists(compareVarsFile) then
 """
 # print(variableFilter)
 
-for cmd in conf["customCommands"]:
+for cmd in ([] if omc is None else conf["customCommands"]):
   omc.sendExpression(str(cmd), parsed = False)
 
 # wasm-jit simulates inside omc, so omc needs the simulation environment.
@@ -679,16 +683,17 @@ if isWasmJit:
   for (name, value) in conf["environmentSimulation"]:
     omc.sendExpression('setEnvironmentVar("%s", "%s")' % (name, value.replace("\\","/")), parsed = False)
 
-if conf.get("optlevel"):
+if conf.get("optlevel") and omc is not None:
   cflags = omc.sendExpression("getCFlags()")
   cflags = cflags.replace("${MODELICAUSERCFLAGS}","").replace("-O0","").replace("-O1","").replace("-O2","").replace("-O3","").strip()
   cflags = re.sub(r"\s*-march=\S+", "", cflags).strip()
   cflags += " " + conf["optlevel"]
   omc.sendExpression(str("setCFlags(\"%s\")" % cflags), parsed = False)
 
-omc.sendExpression('setModelicaPath("%s")' % (libraries+MSLpath,), parsed = False)
+if omc is not None:
+  omc.sendExpression('setModelicaPath("%s")' % (libraries+MSLpath,), parsed = False)
 
-if conf.get("ulimitMemory"):
+if conf.get("ulimitMemory") and omc is not None:
   # Use at most 80% of the vmem for the GC heap; some memory will be used for other purposes than the GC itself
   # Note: Only works on 1.13+ OpenModelica; we still need to ulimit the process for safety
   omc.sendExpression(str("GC_set_max_heap_size(%d);" % (int(conf["ulimitMemory"]*1024*0.8))), parsed = False)
@@ -819,15 +824,54 @@ def simulateCmd(resimulate):
   simflags = ("%s %s %s -lv LOG_STATS %s" % (annotationSimFlags,conf["simFlags"],emit_protected,daeModeSimFlags)).strip()
   return 'simulate(%s,startTime=%g,stopTime=%g,tolerance=%g,numberOfIntervals=%d,outputFormat="%s",variableFilter="%s",fileNamePrefix="%s",simflags="%s"%s)' % (conf["modelName"],startTime,stopTime,tolerance,numberOfIntervals,outputFormat,variableFilter,conf["fileName"],simflags,(',resimulateExecutable="%s"' % conf["fileName"]) if resimulate else "")
 
+def omJLBackendOwner():
+  """The process a worker lives for: test.py, found above this one (else this one's parent)."""
+  try:
+    for p in psutil.Process().parents():
+      if any(os.path.basename(a) == "test.py" for a in p.cmdline()[:3]):
+        return p.pid
+  except psutil.Error:
+    pass
+  return os.getppid()
+
+def runOMJLBackendWorker(request, timeout, slots):
+  """The model sent to a Julia process that stays between models (omjlbackend/worker.jl), one of
+  `slots` beside the job's environment. False when none can take it: it runs in a process of its
+  own then. Raises TimeoutError as checkOutputTimeout does."""
+  sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "omjlbackend"))
+  import workerclient
+  limit = conf.get("ulimitMemory")
+  # It ends, and the next model starts a new one, before the memory the models leave in it (omc
+  # keeps memory for every instantiation) nears the limit a model's own process runs under.
+  limits = ["--max-rss-mb=%d" % (limit*0.5/1024), "--max-vsize-mb=%d" % (limit*0.75/1024)] if limit else []
+  command = shared.omJLBackendCommand(conf["julia"], conf["omjlbackend"], "--owner=%d" % omJLBackendOwner(), *limits,
+                                      memoryLimitKB=limit, script="worker.jl")
+  env = os.environ.copy()
+  for e in conf["environmentSimulation"]:
+    env[e[0]] = e[1]
+  message = {"request": request, "log": os.path.abspath(simFile), "cwd": os.getcwd(),
+             "env": dict([("OMJL_LOG_DIR", os.environ["OMJL_LOG_DIR"])] + [(e[0], e[1]) for e in conf["environmentSimulation"]])}
+  with open(errFile, 'a+') as fp:
+    fp.write("omjlbackend/worker.jl: %s [Timeout %s]\n" % (" ".join(shlex.quote(a) for a in command), timeout))
+  try:
+    reply = workerclient.run(os.path.join(conf["omjlbackend"], "workers"), command, message, timeout, slots, env)
+  except workerclient.Unavailable as e:
+    with open(errFile, 'a+') as fp:
+      fp.write("No worker: %s\n" % e)
+    return False
+  with open(errFile, 'a+') as fp:
+    fp.write("omjlbackend/worker.jl: %s\n" % json.dumps(reply))
+  # what simulate.jl's own process may print (head -c 1048576)
+  if os.path.getsize(simFile) > 1048576 + 4096:
+    os.truncate(simFile, 1048576 + 4096)
+  return True
+
 def runOMJLBackend(timeout):
   """Run omjlbackend/simulate.jl on the model; what it says goes to the .sim file.
 
   Returns its statistics: the seconds each phase it finished took, and the phase it
   failed in or was still running when it was killed."""
-  global omc, startTime, stopTime, tolerance, numberOfIntervals, stepSize
-  # Not needed any more, and a timeout signals every child of this process: the
-  # session would be killed with Julia and fail the next command sent to it.
-  omc = quit_omc(omc)
+  global startTime, stopTime, tolerance, numberOfIntervals, stepSize
   request = os.path.abspath("%s.omjlbackend.json" % conf["fileName"])
   statsFile = os.path.abspath("%s.omjlbackend.stats.json" % conf["fileName"])
   with open(request, "w") as fp:
@@ -844,8 +888,13 @@ def runOMJLBackend(timeout):
     fp.write("OMBackend.jl: %s\n" % cmd)
   pipe = conf["fileName"]
   started = monotonic()
+  # OMJLBACKEND_WORKERS=<n>: the model in one of n Julia processes that stay between models,
+  # instead of a process of its own (--coldhot measures such a process: not for it).
+  workerSlots = 0 if conf.get("coldHot") else int(os.environ.get("OMJLBACKEND_WORKERS") or 0)
   try:
-    checkOutputTimeout("(rm -f %s.pipe ; mkfifo %s.pipe ; head -c 1048576 < %s.pipe >> %s & %s > %s.pipe 2>&1)" % (pipe,pipe,pipe,simFile,cmd,pipe), timeout, conf)
+    if not (workerSlots > 0 and runOMJLBackendWorker(request, timeout, workerSlots)):
+      started = monotonic()
+      checkOutputTimeout("(rm -f %s.pipe ; mkfifo %s.pipe ; head -c 1048576 < %s.pipe >> %s & %s > %s.pipe 2>&1)" % (pipe,pipe,pipe,simFile,cmd,pipe), timeout, conf)
   except TimeoutError as e:
     with open(errFile, 'a+') as fp:
       fp.write("OMBackend.jl failed or timed out\n")
@@ -875,7 +924,7 @@ def runOMJLBackend(timeout):
   return stats
 
 # TODO: Detect and handle the case where RT_CLOCK is not available in OMC
-total_before = omc.sendExpression("OpenModelica.Scripting.Internal.Time.timerTock(OpenModelica.Scripting.Internal.Time.RT_CLOCK_SIMULATE_TOTAL)")
+total_before = 0.0 if omc is None else omc.sendExpression("OpenModelica.Scripting.Internal.Time.timerTock(OpenModelica.Scripting.Internal.Time.RT_CLOCK_SIMULATE_TOTAL)")
 
 # The FMU is built once and simulated with every tool the job asked for, so
 # that testing FMPy no longer means building the same FMU a second time.  The
