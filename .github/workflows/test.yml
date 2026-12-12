@@ -16,8 +16,16 @@ jobs:
         omc-version: [stable, nightly]
         python-version: ['3.10']
         include:
+          - omc-version: stable
+            channel: '1.27'
+            cli: --cli
+          - omc-version: nightly
+            channel: latest
+            cli: --cli
+          # Channel 1.27 has no Windows build without the GUI clients.
           - os: windows-latest
             omc-version: stable
+            cli: ''
             msysEnvironment: --msysEnvironment=ucrt64
       fail-fast: false
     runs-on: ${{ matrix.os }}
@@ -27,15 +35,31 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup OpenModelica
-        uses: OpenModelica/setup-openmodelica@v1
-        with:
-          version: ${{ matrix.omc-version }}
-          packages: |
-            'omc'
-          libraries: |
-            'Modelica 4.0.0'
-          omc-diff: true
+      - name: Install OpenModelica (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          curl -fsSL https://github.com/OpenModelica/openmodelicaup/releases/latest/download/install.sh | sh -s -- update ${{ matrix.channel }} ${{ matrix.cli }}
+          root="$HOME/.local/share/OpenModelica"
+          echo "OPENMODELICAHOME=$root/current" >> "$GITHUB_ENV"
+          echo "$root/current/bin" >> "$GITHUB_PATH"
+
+      - name: Install OpenModelica (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          irm https://github.com/OpenModelica/openmodelicaup/releases/latest/download/install.ps1 | iex
+          $root = "$env:LOCALAPPDATA\Programs\OpenModelica"
+          & "$root\bin\openmodelicaup.exe" update ${{ matrix.channel }} ${{ matrix.cli }}
+          "OPENMODELICAHOME=$root\current" >> $env:GITHUB_ENV
+          "$root\current\bin" >> $env:GITHUB_PATH
+
+      - name: Install Modelica 4.0.0
+        shell: bash
+        run: |
+          omc --version
+          omc .github/scripts/installLibraries.mos
 
       - name: Check if .CI/installLibraries.mos works
         shell: bash

@@ -990,6 +990,11 @@ else:
   backend    = omc.sendExpression("OpenModelica.Scripting.Internal.Time.timerTock(OpenModelica.Scripting.Internal.Time.RT_CLOCK_BACKEND)")
   frontend   = omc.sendExpression("OpenModelica.Scripting.Internal.Time.timerTock(OpenModelica.Scripting.Internal.Time.RT_CLOCK_FRONTEND)")
 
+# The --target omc wrote the makefile for: gcc for a MinGW omc, msvc for an MSVC one.
+winTarget = "gcc"
+if isWin and not isOMJLBackend:
+  winTarget = next((o.split("=", 1)[1] for o in omc.sendExpression("getCommandLineOptions()") if o.startswith("--target=")), winTarget)
+
 writeResult()
 if not isWasmJit or (useSimulate and not useColdHot):
   # wasm-jit keeps the translated model in this session; it is needed to simulate
@@ -1095,7 +1100,8 @@ try:
     # build-model clock: that is compile time too.
     start -= max(0.0, buildmodel)
     if isWin:
-      res = checkOutputTimeout("\"%s\\share\\omc\\scripts\\Compile.bat\" %s gcc %s parallel dynamic 24 0" % (conf["omhome"], conf["fileName"], msysEnvironment), conf["ulimitOmc"], conf)
+      winPlatform = "msvc64" if winTarget == "msvc" else msysEnvironment
+      res = checkOutputTimeout("\"%s\\share\\omc\\scripts\\Compile.bat\" %s %s %s parallel dynamic 24 0" % (conf["omhome"], conf["fileName"], winTarget, winPlatform), conf["ulimitOmc"], conf)
     else:
       res = make()
 

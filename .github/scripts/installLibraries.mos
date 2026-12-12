@@ -1,0 +1,5 @@
+updatePackageIndex(); getErrorString();
+if not installPackage(Modelica, "4.0.0", exactMatch=true) then
+  print(getErrorString());
+  exit(1);
+end if;
