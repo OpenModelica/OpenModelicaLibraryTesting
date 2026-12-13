@@ -13,7 +13,7 @@ For each test entry, there are several fields:
   CSV header in quotes, for files that write `time,a[1,2]` instead of `"time","a[1,2]"`
 - `includeNeedsOpenModelicaH`: the Include code of the library declares its external functions only if
   `OPENMODELICA_H_` is defined. The C target includes `openmodelica.h` and `ModelicaUtilities.h` first, but
-  `--simCodeTarget=cranelift` compiles the Include code alone. If the cranelift build then fails with undeclared
+  `--simCodeTarget=cranelift` and `C.new` compile the Include code alone. If such a build then fails with undeclared
   functions, the model is built again with `MODELICAUSERCFLAGS="-include openmodelica.h -include ModelicaUtilities.h"`
   and marked invalid
 

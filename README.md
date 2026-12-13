@@ -490,6 +490,21 @@ and nothing else.
 The Jenkins job lists it as a column of the default overview.html, after
 c-plus-rust. A pull request can also run with it as `pull_request_target`.
 
+### C from the lowering of cranelift
+
+`--simCodeTarget=C.new` lowers the model as cranelift does, but writes C source
+files, which the C compiler compiles, and links them with
+`libSimulationRuntimeC`. A run against cranelift differs in the last step of
+the code generator and nothing else.
+
+```bash
+./test.py --branch=c-new --extraflags='--simCodeTarget=C.new' configs/myConf.json
+./report.py --branches="master cranelift c-new"
+```
+
+The Jenkins job lists it as a column of the default overview.html, after
+cranelift. A pull request can also run with it as `pull_request_target`.
+
 ### OMBackend.jl
 
 `--omjlbackend` translates and simulates every model with
@@ -591,8 +606,8 @@ job that builds every model once and simulates it with each.
 
 A branch is tested against its own previous run, which says what broke *after* a
 change was merged. A pull request can be tested before that, against the newest
-run of `wasm-jit`, or of `master` when it is simulated with the C or the
-cranelift target.
+run of `wasm-jit`, or of `master` when it is simulated with the C, the
+cranelift or the C.new target.
 
 In Jenkins, set the **`pull_request`** parameter to the pull request number and
 start the job; `pull_request_target` says which `--simCodeTarget` it is
@@ -621,7 +636,7 @@ keeps the directory part of its name - `maintenance/v1.27` is tested as `v1.27`.
 The report compares that run against the newest run of `wasm-jit`:
 
 ```bash
-./pr-report.py <N>                 # --baseline=wasm-jit by default; master for C and cranelift
+./pr-report.py <N>                 # --baseline=wasm-jit by default; master for C, cranelift and C.new
 ```
 
 It writes `history/pr/<N>/<baseline run>..<pull request run>.html`, the same
