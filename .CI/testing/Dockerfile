@@ -66,13 +66,14 @@ RUN python3 -m venv /opt/libtest-venv \
 ENV PATH=/opt/libtest-venv/bin:$PATH
 
 # The omc for --ompython_omhome (the tested one is built in the workspace).
+# The apt "nightly" component is empty: use "stable". Change OMC_REFRESH to rebuild this layer.
 ARG OMC_VERSION=
-ARG OMC_NIGHTLY=2026-11-18
+ARG OMC_REFRESH=2026-12-13
 RUN export DEBIAN_FRONTEND=noninteractive \
-  && echo "omc nightly ${OMC_NIGHTLY}" \
+  && echo "omc refresh ${OMC_REFRESH}" \
   && . /etc/os-release \
   && echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/openmodelica-keyring.gpg]" \
-          "https://build.openmodelica.org/apt ${VERSION_CODENAME} nightly" \
+          "https://build.openmodelica.org/apt ${VERSION_CODENAME} stable" \
      > /etc/apt/sources.list.d/openmodelica.list \
   && apt-get update \
   && apt-get install -qy omc${OMC_VERSION:+=${OMC_VERSION}} \
