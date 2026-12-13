@@ -15,7 +15,9 @@
     linked against the Rust simulation runtime `libSimulationRuntimeRust`
     instead of `libSimulationRuntimeC`. Its `cranelift` column is master with
     `--simCodeTarget=cranelift`: omc compiles the model to native code with
-    Cranelift instead of a C compiler
+    Cranelift instead of a C compiler. Its `c-new` column is master with
+    `--simCodeTarget=C.new`: the same lowering as cranelift, written as C
+    source for the C compiler
   - [daeMode](https://libraries.openmodelica.org/branches/overview-dae.html):
     simulation with daeMode (compiler flag
     [--daeMode](https://openmodelica.org/doc/OpenModelicaUsersGuide/latest/omchelptext.html#omcflag-daemode))
