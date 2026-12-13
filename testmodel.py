@@ -1046,7 +1046,8 @@ undeclaredRe = re.compile(r"error: (?:call to undeclared function|use of undecla
 def undeclaredInInclude(output):
   """The compiler errors of a build that failed because the Include code declares
   its functions only when OPENMODELICA_H_ is defined. The C target includes
-  openmodelica.h before the Include code; cranelift compiles it alone."""
+  openmodelica.h and ModelicaUtilities.h before the Include code; cranelift
+  compiles it alone."""
   source = "%s_includes.c" % conf["fileName"]
   try:
     with open(source, errors="replace") as fp:
@@ -1064,7 +1065,7 @@ def make():
     errors = undeclaredInInclude(str(e)) if conf.get("includeNeedsOpenModelicaH") and conf["simCodeTarget"] == "cranelift" else []
     if not errors:
       raise
-  workaround = 'MODELICAUSERCFLAGS="-include openmodelica.h"'
+  workaround = 'MODELICAUSERCFLAGS="-include openmodelica.h -include ModelicaUtilities.h"'
   execstat["workarounds"].append(workaround)
   with open(errFile, 'a+') as fp:
     fp.write("The Include code declares these functions only if OPENMODELICA_H_ is defined:\n%s\n" % "\n".join(errors))
