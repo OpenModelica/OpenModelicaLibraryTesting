@@ -276,7 +276,16 @@
     "library":"BioChem"
   },
   {
-    "library":"ChaoticCircuits"
+    "library":"ChaoticCircuits",
+    "referenceFileExtension":"csv",
+    "referenceFileNameDelimiter":"/",
+    "referenceFileNameExtraName":"$ClassName",
+    "referenceFiles":{
+      "giturl":"https://github.com/AHaumer/ChaoticCircuits",
+      "destination":"ReferenceFiles/ChaoticCircuits",
+      "git-ref":"main",
+      "git-directory":"ChaoticCircuits/Resources/Reference"
+    }
   },
   {
     "library":"Chemical"
@@ -318,7 +327,15 @@
     "library":"Credibility"
   },
   {
+    "library":"DCDC",
+    "libraryVersion":"main",
+    "libraryVersionNameForTests":""
+  },
+  {
     "library":"DeltaRobot"
+  },
+  {
+    "library":"DriveControl"
   },
   {
     "library":"DroneLibrary",
@@ -366,6 +383,9 @@
     "library":"ElectricBraking"
   },
   {
+    "library":"EMOTH"
+  },
+  {
     "library":"ExtendedPetriNets"
   },
   {
@@ -382,6 +402,9 @@
     "library":"FluxTubesExtension",
     "libraryVersion":"main",
     "libraryVersionNameForTests":""
+  },
+  {
+    "library":"FosterCauer"
   },
   {
     "library":"Greenhouses",
