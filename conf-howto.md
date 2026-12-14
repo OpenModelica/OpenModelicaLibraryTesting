@@ -14,7 +14,7 @@ For each test entry, there are several fields:
 - `includeNeedsOpenModelicaH`: the Include code of the library declares its external functions only if
   `OPENMODELICA_H_` is defined. The C target includes `openmodelica.h` and `ModelicaUtilities.h` first, but
   `--simCodeTarget=cranelift` and `C.new` compile the Include code alone. If such a build then fails with undeclared
-  functions, the model is built again with `MODELICAUSERCFLAGS="-include openmodelica.h -include ModelicaUtilities.h"`
+  functions, the model is built again with `MODELICAUSERCFLAGS="-DOPENMODELICA_H_ -include ModelicaUtilities.h"`
   and marked invalid
 
 There are many other fields to manage reference results, that can be either stored locally on the server, or fetched from a remote GIT repository,

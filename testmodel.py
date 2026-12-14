@@ -1065,7 +1065,7 @@ def make():
     errors = undeclaredInInclude(str(e)) if conf.get("includeNeedsOpenModelicaH") and conf["simCodeTarget"] in ("cranelift","C.new") else []
     if not errors:
       raise
-  workaround = 'MODELICAUSERCFLAGS="-include openmodelica.h -include ModelicaUtilities.h"'
+  workaround = 'MODELICAUSERCFLAGS="-DOPENMODELICA_H_ -include ModelicaUtilities.h"'
   execstat["workarounds"].append(workaround)
   with open(errFile, 'a+') as fp:
     fp.write("The Include code declares these functions only if OPENMODELICA_H_ is defined:\n%s\n" % "\n".join(errors))
