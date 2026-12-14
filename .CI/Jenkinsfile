@@ -38,6 +38,7 @@ pipeline {
     booleanParam(name: 'c_plus_rust', defaultValue: false, description: 'master branch, with --simCodeTarget=C+Rust, filling c-plus-rust (ryzen-9950x). The C code generator emits what it does for --simCodeTarget=C; the executable links libSimulationRuntimeRust instead of libSimulationRuntimeC, so the difference against master is the simulation runtime alone. This is an experimental job that does not run on a fixed schedule.')
     booleanParam(name: 'cranelift', defaultValue: false, description: 'master branch, with --simCodeTarget=cranelift, filling cranelift (ryzen-9950x). omc compiles the model to native code with Cranelift instead of a C compiler and links libSimulationRuntimeC, so the difference against master is the code generator alone. This is an experimental job that does not run on a fixed schedule.')
     booleanParam(name: 'c_new', defaultValue: false, description: 'master branch, with --simCodeTarget=C.new, filling c-new (ryzen-9950x). omc lowers the model as for cranelift, but writes C source files that the C compiler compiles, and links libSimulationRuntimeC, so the difference against cranelift is the last step of the code generator alone. This is an experimental job that does not run on a fixed schedule.')
+    booleanParam(name: 'llvm', defaultValue: false, description: 'master branch, with --simCodeTarget=llvm, filling llvm (ryzen-9950x). omc lowers the model as for cranelift and C.new, and compiles it to native code with LLVM. The executable links libSimulationRuntimeC, so the difference against cranelift is the last step of the code generator alone. This is an experimental job that does not run on a fixed schedule.')
     booleanParam(name: 'omjlbackend', defaultValue: false, description: 'master branch, translated and simulated with OMBackend.jl, filling omjlbackend (ryzen-9950x). omc\'s frontend runs inside Julia through OMCompiler.jl, which lowers the flat model for OMBackend.jl. This is an experimental job that does not run on a fixed schedule.')
     string(name: 'omjlbackend_rev', defaultValue: '', description: 'The branch, tag or commit of OMBackend.jl the omjlbackend job simulates with. Left empty, the newest release in the General registry that the [compat] of OMCompiler.jl admits.')
     booleanParam(name: 'heavy_tests', defaultValue: false, description: 'master branch, runs one test at a time. That is, no parallel launching of tests. omc will use multiple threads for each test (-n=1 is not set unlike the other regression tests.), (r7945). This is an experimental job that does not run on a fixed schedule.')
@@ -46,10 +47,10 @@ pipeline {
     string(name: 'extraEmails', defaultValue: '', description: 'Space separated email addresses that also get the report emails of this run, besides openmodelicabuilds and the authors of the commits.')
     string(name: 'BUILD_PRIORITY', defaultValue: '2', description: 'Queue priority, 1 (scheduled first) to 5 (last).')
     string(name: 'pull_request', defaultValue: '', description: 'Test an OpenModelica pull request rather than a branch: its number, e.g. 16354. omc is built from refs/pull/<N>/merge - the pull request as it would land - the results fill a pr-<N> table, and the report compares them against the newest run of pull_request_baseline. Left empty, nothing of this runs.')
-    choice(name: 'pull_request_target', choices: ['wasm-jit', 'C', 'cranelift', 'C.new'], description: 'The --simCodeTarget a pull request is simulated with. wasm-jit is the cheaper run and is compared against the wasm-jit job; C against master. cranelift compiles the model to native code with the C runtime, and C.new to C source from the same lowering; both are compared against master too.')
-    choice(name: 'pull_request_solver', choices: ['default', 'gbode', 'cvode', 'dassl', 'ida'], description: 'The solver a pull request is simulated with: default is the one each model asks for, the others are the configs/solvers.json entries of that name. With the C, cranelift or C.new target, the baseline is then that solver\'s table, which the solvers job fills; nothing fills one for wasm-jit, so set pull_request_baseline yourself or compare against the default solver.')
+    choice(name: 'pull_request_target', choices: ['wasm-jit', 'C', 'cranelift', 'C.new', 'llvm'], description: 'The --simCodeTarget a pull request is simulated with. wasm-jit is the cheaper run and is compared against the wasm-jit job; C against master. cranelift and llvm compile the model to native code with the C runtime, and C.new to C source from the same lowering; all three are compared against master too.')
+    choice(name: 'pull_request_solver', choices: ['default', 'gbode', 'cvode', 'dassl', 'ida'], description: 'The solver a pull request is simulated with: default is the one each model asks for, the others are the configs/solvers.json entries of that name. With the C, cranelift, C.new or llvm target, the baseline is then that solver\'s table, which the solvers job fills; nothing fills one for wasm-jit, so set pull_request_baseline yourself or compare against the default solver.')
     string(name: 'pull_request_simflags', defaultValue: '', description: 'Simulation flags appended to every model\'s, after those of pull_request_solver, e.g. -gbm=esdirk3 to run gbode with another method.')
-    string(name: 'pull_request_baseline', defaultValue: '', description: 'The branch a pull request is compared against. Left empty, the one pull_request_target is tested by: wasm-jit for wasm-jit, master for C, cranelift and C.new, or for these with a pull_request_solver its own table. Its newest run has to come from pull_request_node, or the report compares the machines as much as the pull request.')
+    string(name: 'pull_request_baseline', defaultValue: '', description: 'The branch a pull request is compared against. Left empty, the one pull_request_target is tested by: wasm-jit for wasm-jit, master for C, cranelift, C.new and llvm, or for these with a pull_request_solver its own table. Its newest run has to come from pull_request_node, or the report compares the machines as much as the pull request.')
     choice(name: 'pull_request_verifier', choices: ['nightly', 'pull request'], description: 'The omc that test.py and testmodel.py run through OMPython, which lists the models and compares the results with the reference files (diffSimulationResults): the nightly of the testing image, as for every other run, or the omc built from the pull request, to test a change of the comparison itself.')
     choice(name: 'pull_request_tube', choices: ['default', 'rectangle', 'ellipse', 'ellipse2014'], description: 'The tube diffSimulationResults compares a pull request\'s results with: default is the reference_tube of each library, the others override it.')
     string(name: 'pull_request_config', defaultValue: 'configs/conf.json', description: 'What a pull request run tests. A full run takes days, so a smaller configuration file is often the better question to ask.')
@@ -214,7 +215,7 @@ pipeline {
             }
             if (pullRequestTarget() == 'C') {
               runRegressiontest("pr/${pullRequest()}", "pr/${pullRequest()}", '', '', false, pullRequestSimflags(), testFlags, false, false, 0, config)
-            } else if (['cranelift', 'C.new'].contains(pullRequestTarget())) {
+            } else if (['cranelift', 'C.new', 'llvm'].contains(pullRequestTarget())) {
               runRegressiontest("pr/${pullRequest()}", "pr/${pullRequest()}", "setCommandLineOptions(\"--simCodeTarget=${pullRequestTarget()}\")", '', false, pullRequestSimflags(), testFlags, false, false, 0, config)
             } else {
               runRegressiontest("pr/${pullRequest()}", "pr/${pullRequest()}", 'setCommandLineOptions("--simCodeTarget=wasm-jit")', '', false, pullRequestSimflags(), "--nobuildmodel ${testFlags}", false, false, 0, config)
@@ -443,6 +444,22 @@ pipeline {
           runRegressiontest('master', 'c-new', 'setCommandLineOptions("--simCodeTarget=C.new")', '', false, '', '', false, false)
         }
       }
+      stage('llvm') {
+        agent {
+          node {
+            label 'ryzen-9950x'
+            customWorkspace 'ws/OpenModelicaLibraryTestingWork'
+          }
+        }
+        options { skipDefaultCheckout() }
+        when {
+          beforeAgent true
+          expression { params.llvm }
+        }
+        steps {
+          runRegressiontest('master', 'llvm', 'setCommandLineOptions("--simCodeTarget=llvm")', '', false, '', '', false, false)
+        }
+      }
       stage('omjlbackend') {
         agent {
           node {
@@ -626,7 +643,7 @@ pipeline {
       }
       when {
         beforeAgent true
-        expression { params.v1_25 || params.v1_26 || params.v1_27 || params.v1_28 || params.master || params.conversion_script || params.report || params.newInst_newBackend || params.generateSymbolicJacobian || params.dataReconciliation || params.dataReconciliation_newBackend || params.heavy_tests || params.heavy_tests_wasm || params.fmi_v1_25 || params.fmi_v1_26 || params.fmi_v1_27 || params.fmi_v1_28 || params.fmi_master || params.newInst_daeMode || params.newBackend_daeMode || params.cpp || params.solvers || params.wasm_jit || params.wasm_fmu || params.wasm_web || params.c_plus_rust || params.cranelift || params.c_new || params.omjlbackend}
+        expression { params.v1_25 || params.v1_26 || params.v1_27 || params.v1_28 || params.master || params.conversion_script || params.report || params.newInst_newBackend || params.generateSymbolicJacobian || params.dataReconciliation || params.dataReconciliation_newBackend || params.heavy_tests || params.heavy_tests_wasm || params.fmi_v1_25 || params.fmi_v1_26 || params.fmi_v1_27 || params.fmi_v1_28 || params.fmi_master || params.newInst_daeMode || params.newBackend_daeMode || params.cpp || params.solvers || params.wasm_jit || params.wasm_fmu || params.wasm_web || params.c_plus_rust || params.cranelift || params.c_new || params.llvm || params.omjlbackend}
       }
       environment {
         GITBRANCHES = 'maintenance/v1.20 maintenance/v1.21 maintenance/v1.22 maintenance/v1.23 maintenance/v1.24 maintenance/v1.25 maintenance/v1.26 maintenance/v1.27 maintenance/v1.28 master newInst-newBackend'
@@ -638,6 +655,7 @@ pipeline {
         GITBRANCHES_C_PLUS_RUST = 'c-plus-rust'
         GITBRANCHES_CRANELIFT = 'cranelift'
         GITBRANCHES_C_NEW = 'c-new'
+        GITBRANCHES_LLVM = 'llvm'
         GITBRANCHES_OMJLBACKEND = 'omjlbackend'
         GITBRANCHES_SPECIAL = 'master newInst-newBackend'
         PYTHONIOENCODING = 'utf-8'
@@ -661,8 +679,8 @@ pipeline {
 
         // The shell takes extraEmails from the environment, so its value is never
         // part of the command.
-        sh "./all-reports.py --email --extra-emails=\"\$extraEmails\" --omcgitdir=OpenModelica ${env.GITBRANCHES} ${env.GITBRANCHES_FMI} ${env.GITBRANCHES_DAE} ${env.GITBRANCHES_NEWBACKEND_DAE} ${env.GITBRANCHES_CPP} ${env.GITBRANCHES_WASM_JIT} ${env.GITBRANCHES_C_PLUS_RUST} ${env.GITBRANCHES_CRANELIFT} ${env.GITBRANCHES_C_NEW} ${env.GITBRANCHES_OMJLBACKEND} conversion heavy_tests heavy_tests_wasm generateSymbolicJacobian dataReconciliation dataReconciliation-newBackend gbode cvode dassl ida"
-        sh "./all-plots.py ${env.GITBRANCHES} ${env.GITBRANCHES_FMI} ${env.GITBRANCHES_DAE} ${env.GITBRANCHES_NEWBACKEND_DAE} ${env.GITBRANCHES_CPP} ${env.GITBRANCHES_WASM_JIT} ${env.GITBRANCHES_C_PLUS_RUST} ${env.GITBRANCHES_CRANELIFT} ${env.GITBRANCHES_C_NEW} ${env.GITBRANCHES_OMJLBACKEND} conversion heavy_tests heavy_tests_wasm generateSymbolicJacobian dataReconciliation dataReconciliation-newBackend gbode cvode dassl ida"
+        sh "./all-reports.py --email --extra-emails=\"\$extraEmails\" --omcgitdir=OpenModelica ${env.GITBRANCHES} ${env.GITBRANCHES_FMI} ${env.GITBRANCHES_DAE} ${env.GITBRANCHES_NEWBACKEND_DAE} ${env.GITBRANCHES_CPP} ${env.GITBRANCHES_WASM_JIT} ${env.GITBRANCHES_C_PLUS_RUST} ${env.GITBRANCHES_CRANELIFT} ${env.GITBRANCHES_C_NEW} ${env.GITBRANCHES_LLVM} ${env.GITBRANCHES_OMJLBACKEND} conversion heavy_tests heavy_tests_wasm generateSymbolicJacobian dataReconciliation dataReconciliation-newBackend gbode cvode dassl ida"
+        sh "./all-plots.py ${env.GITBRANCHES} ${env.GITBRANCHES_FMI} ${env.GITBRANCHES_DAE} ${env.GITBRANCHES_NEWBACKEND_DAE} ${env.GITBRANCHES_CPP} ${env.GITBRANCHES_WASM_JIT} ${env.GITBRANCHES_C_PLUS_RUST} ${env.GITBRANCHES_CRANELIFT} ${env.GITBRANCHES_C_NEW} ${env.GITBRANCHES_LLVM} ${env.GITBRANCHES_OMJLBACKEND} conversion heavy_tests heavy_tests_wasm generateSymbolicJacobian dataReconciliation dataReconciliation-newBackend gbode cvode dassl ida"
 
         // Recorded and announced only once they are up: a report the database
         // knows about is never generated again, so one that a later failure in
@@ -733,7 +751,7 @@ pipeline {
         // simulation path, the two FMI 3.0 interfaces of one exported wasm FMU,
         // which share an export and differ only in simulation and verification,
         // and the web omc's in-wasm path.
-        sh "./report.py --branches='master ${env.GITBRANCHES_CRANELIFT} ${env.GITBRANCHES_C_NEW} ${env.GITBRANCHES_WASM_JIT}' configs/conf.json"
+        sh "./report.py --branches='master ${env.GITBRANCHES_CRANELIFT} ${env.GITBRANCHES_C_NEW} ${env.GITBRANCHES_LLVM} ${env.GITBRANCHES_WASM_JIT}' configs/conf.json"
         sh "mv overview.html overview-wasm-jit.html"
 
         sh "./report.py --branches='master ${env.GITBRANCHES_OMJLBACKEND}' configs/omjlbackend.json"
@@ -742,7 +760,7 @@ pipeline {
         sh "./report.py --branches='${env.GITBRANCHES_CPP}' configs/conf.json"
         sh "mv overview.html overview-c++.html"
 
-        sh "./report.py --branches='${env.GITBRANCHES} ${env.GITBRANCHES_C_PLUS_RUST} ${env.GITBRANCHES_CRANELIFT} ${env.GITBRANCHES_C_NEW}' configs/conf.json"
+        sh "./report.py --branches='${env.GITBRANCHES} ${env.GITBRANCHES_C_PLUS_RUST} ${env.GITBRANCHES_CRANELIFT} ${env.GITBRANCHES_C_NEW} ${env.GITBRANCHES_LLVM}' configs/conf.json"
 
         sh 'date'
         sh 'find overview*.html history -type f | wc -l'
@@ -862,7 +880,7 @@ def pullRequestBaseline() {
   if (baseline) {
     return baseline
   }
-  if (['C', 'cranelift', 'C.new'].contains(pullRequestTarget())) {
+  if (['C', 'cranelift', 'C.new', 'llvm'].contains(pullRequestTarget())) {
     return pullRequestSolver() == 'default' ? 'master' : pullRequestSolver()
   }
   return 'wasm-jit'
