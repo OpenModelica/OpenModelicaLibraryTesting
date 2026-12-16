@@ -357,7 +357,7 @@ knows `version="2.0+3.0"`, which is v1.28 and later.
 OMSimulator cannot run these FMUs as FMI 3.0 yet
 ([OMSimulator#1694](https://github.com/OpenModelica/OMSimulator/issues/1694)).
 
-In Jenkins, `fmi_v1_26`, `fmi_v1_27`, `fmi_v1_28` and `fmi_master` each run
+In Jenkins, `fmi_v1_27`, `fmi_v1_28` and `fmi_master` each run
 this job for their branch, with all four FMI 2.0 simulators; `fmi_master` also
 runs `fmpy-fmi3-cs-cvode`.
 
@@ -490,6 +490,36 @@ and nothing else.
 The Jenkins job lists it as a column of the default overview.html, after
 c-plus-rust. A pull request can also run with it as `pull_request_target`.
 
+### C from the lowering of cranelift
+
+`--simCodeTarget=C.new` lowers the model as cranelift does, but writes C source
+files, which the C compiler compiles, and links them with
+`libSimulationRuntimeC`. A run against cranelift differs in the last step of
+the code generator and nothing else.
+
+```bash
+./test.py --branch=c-new --extraflags='--simCodeTarget=C.new' configs/myConf.json
+./report.py --branches="master cranelift c-new"
+```
+
+The Jenkins job lists it as a column of the default overview.html, after
+cranelift. A pull request can also run with it as `pull_request_target`.
+
+### Native code with LLVM
+
+`--simCodeTarget=llvm` lowers the model as cranelift and C.new do, and compiles
+it to native object files with LLVM. The executable links
+`libSimulationRuntimeC`. A run against cranelift or C.new differs in the last
+step of the code generator and nothing else.
+
+```bash
+./test.py --branch=llvm --extraflags='--simCodeTarget=llvm' configs/myConf.json
+./report.py --branches="master cranelift c-new llvm"
+```
+
+The Jenkins job lists it as a column of the default overview.html, after
+c-new. A pull request can also run with it as `pull_request_target`.
+
 ### OMBackend.jl
 
 `--omjlbackend` translates and simulates every model with
@@ -591,8 +621,8 @@ job that builds every model once and simulates it with each.
 
 A branch is tested against its own previous run, which says what broke *after* a
 change was merged. A pull request can be tested before that, against the newest
-run of `wasm-jit`, or of `master` when it is simulated with the C or the
-cranelift target.
+run of `wasm-jit`, or of `master` when it is simulated with the C, the
+cranelift, the C.new or the llvm target.
 
 In Jenkins, set the **`pull_request`** parameter to the pull request number and
 start the job; `pull_request_target` says which `--simCodeTarget` it is
@@ -621,7 +651,7 @@ keeps the directory part of its name - `maintenance/v1.27` is tested as `v1.27`.
 The report compares that run against the newest run of `wasm-jit`:
 
 ```bash
-./pr-report.py <N>                 # --baseline=wasm-jit by default; master for C and cranelift
+./pr-report.py <N>                 # --baseline=wasm-jit by default; master for C, cranelift, C.new and llvm
 ```
 
 It writes `history/pr/<N>/<baseline run>..<pull request run>.html`, the same

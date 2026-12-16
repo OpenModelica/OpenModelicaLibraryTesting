@@ -555,7 +555,7 @@ sys.excepthook = uncaughtException
 with open(errFile, 'a+') as fp:
   fp.write("Running: %s\n" % " ".join(sys.argv))
 
-if conf["simCodeTarget"] not in ["Cpp","C","C+Rust","cranelift","wasm-jit","OMJLBackend"]:
+if conf["simCodeTarget"] not in ["Cpp","C","C+Rust","cranelift","C.new","llvm","wasm-jit","OMJLBackend"]:
   with open(errFile, 'a+') as fp:
     fp.write("Unknown simCodeTarget in %s" % conf["simCodeTarget"])
   writeResultAndExit(1)
@@ -577,7 +577,7 @@ useSimulate = isWasmJit and conf.get("noBuildModel") and not conf.get("fmi") and
 # --coldhot: simulate again in the same session, where the module is already
 # compiled, and report that run instead
 useColdHot = isWasmJit and conf.get("coldHot") and not conf.get("fmi") and not useWasmFmu
-if conf["simCodeTarget"] in ("cranelift","wasm-jit") and conf.get("fmi"):
+if conf["simCodeTarget"] in ("cranelift","C.new","llvm","wasm-jit") and conf.get("fmi"):
   with open(errFile, 'a+') as fp:
     fp.write("FMI export is not supported for simCodeTarget=%s" % conf["simCodeTarget"])
   writeResultAndExit(0)
@@ -787,7 +787,7 @@ def compiledInDaeMode():
 
 # The runtimes integrate a --daeMode model only with IDA, so -s=ida is the last -s
 # of every run of one, whatever the annotation, the job or the solver asks for.
-daeMode = conf["simCodeTarget"] in ("C","C+Rust","cranelift","wasm-jit") and compiledInDaeMode()
+daeMode = conf["simCodeTarget"] in ("C","C+Rust","cranelift","C.new","llvm","wasm-jit") and compiledInDaeMode()
 daeModeSimFlags = "-s=ida" if daeMode else ""
 
 annotationSimFlags=""
@@ -802,7 +802,7 @@ else:
   except:
     # omc answers nothing when the call fails, and nothing else reads the buffer.
     raise Exception("%s failed:\n%s" % (cmd, omc.sendExpression("getErrorString()", parsed = False)))
-if conf["simCodeTarget"] in ("C","C+Rust","cranelift","wasm-jit") and sendExpressionOldOrNew('classAnnotationExists(%s, __OpenModelica_simulationFlags)' % conf["modelName"]):
+if conf["simCodeTarget"] in ("C","C+Rust","cranelift","C.new","llvm","wasm-jit") and sendExpressionOldOrNew('classAnnotationExists(%s, __OpenModelica_simulationFlags)' % conf["modelName"]):
   for flag in sendExpressionOldOrNew('getAnnotationNamedModifiers(%s,"__OpenModelica_simulationFlags")' % conf["modelName"]):
     if flag=="The searched annotation name not found":
       # Old, stupid API
@@ -1110,7 +1110,8 @@ undeclaredRe = re.compile(r"error: (?:call to undeclared function|use of undecla
 def undeclaredInInclude(output):
   """The compiler errors of a build that failed because the Include code declares
   its functions only when OPENMODELICA_H_ is defined. The C target includes
-  openmodelica.h before the Include code; cranelift compiles it alone."""
+  openmodelica.h and ModelicaUtilities.h before the Include code; cranelift,
+  C.new and llvm compile it alone."""
   source = "%s_includes.c" % conf["fileName"]
   try:
     with open(source, errors="replace") as fp:
@@ -1125,10 +1126,10 @@ def make():
   try:
     return checkOutputTimeout(cmd, conf["ulimitOmc"], conf)
   except TimeoutError as e:
-    errors = undeclaredInInclude(str(e)) if conf.get("includeNeedsOpenModelicaH") and conf["simCodeTarget"] == "cranelift" else []
+    errors = undeclaredInInclude(str(e)) if conf.get("includeNeedsOpenModelicaH") and conf["simCodeTarget"] in ("cranelift","C.new","llvm") else []
     if not errors:
       raise
-  workaround = 'MODELICAUSERCFLAGS="-include openmodelica.h"'
+  workaround = 'MODELICAUSERCFLAGS="-DOPENMODELICA_H_ -include ModelicaUtilities.h"'
   execstat["workarounds"].append(workaround)
   with open(errFile, 'a+') as fp:
     fp.write("The Include code declares these functions only if OPENMODELICA_H_ is defined:\n%s\n" % "\n".join(errors))
@@ -1160,8 +1161,8 @@ try:
         fp.write(simres.get("messages") or "")
       writeResultAndExit(0)
   else:
-    # With -n=1, --simCodeTarget=cranelift compiles in translateModel on the
-    # build-model clock: that is compile time too.
+    # With -n=1, --simCodeTarget=cranelift, C.new and llvm compile in
+    # translateModel on the build-model clock: that is compile time too.
     start -= max(0.0, buildmodel)
     if isWin:
       winPlatform = "msvc64" if winTarget == "msvc" else msysEnvironment
@@ -1369,7 +1370,7 @@ def simulateExecutable(name, solverFlags, resFile, simFile):
   # sparsity patterns are all read from the build directory, not from here.
   setupArgument = "-inputPath=.." if runDir else ""
   cmd = inRunnerDir(runDir, " ".join(x for x in (exe, annotationSimFlags, conf["simFlags"], emit_protected,
-                             "-lv LOG_STATS" if conf["simCodeTarget"] in ("C","C+Rust","cranelift") else "",
+                             "-lv LOG_STATS" if conf["simCodeTarget"] in ("C","C+Rust","cranelift","C.new","llvm") else "",
                              setupArgument, resultArgument, solverFlags, daeModeSimFlags) if x.strip()))
   with open(simFile,"w") as fp:
     fp.write("Environment - simulationEnvironment:\n")
