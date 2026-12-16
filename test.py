@@ -39,6 +39,7 @@ parser.add_argument('--coldhot', action="store_true", help="Simulate each model 
 parser.add_argument('--fmisimulator', action='append', default=[], help="FMI simulator to run the FMUs with, as 'name=command' or just the command. Repeat it to simulate every FMU with several tools without building it more than once; the first one stores its results in --branch and each further one in <branch>-<name>, so --branch=master-fmi with OMSimulator and fmpy fills master-fmi and master-fmi-fmpy." )
 parser.add_argument('--wasmfmu', '--wasmjitrunner', action='append', dest='wasmfmu', default=[], help="Export every model once as a wasm FMU (buildModelFMU with fmuType=me_cs, platforms={wasm,<this machine>}, written unzipped) and simulate that one FMU each of these ways: 'me' and 'cs' are its FMI 3.0 interfaces, 'sim' runs the translated model the way simulate() does. Comma-separated or repeated; each one fills <branch>-<name>, so --branch=wasm-jit with me,cs fills wasm-jit-me and wasm-jit-cs, beside the wasm-jit a job without this option fills. See configs/wasm-fmu-runners.json. Only for simCodeTarget=wasm-jit.")
 parser.add_argument('--solver', action='append', default=[], help="Build every model once and simulate it once per solver, so that testing another solver costs a simulation rather than a build. 'default' is the model's own solver and each further name is a -s the simulation is given; comma-separated or repeated. Every solver stores its results in the table its entry names, so --branch=master with default,cvode,gbode fills master, cvode and gbode. See configs/solvers.json.")
+parser.add_argument('--target', action='append', default=[], help="Translate every model once for several simCodeTargets (omc's --simCodeTarget=<list>) and build and simulate it once per target, so that testing another code generator costs no frontend and backend. Each value is target or target:table, comma-separated or repeated; the table defaults to the one the job of that target fills (cranelift, c-new, llvm, wasm-jit, ...). The first target's files keep their names; wasm-jit has to come last. Every target gets its own templates, build and simulation times; the times up to the SimCode are shared.")
 parser.add_argument('--reference_tube', default='', help="Compare every library's results with diffSimulationResults(tube=OpenModelica.Scripting.TubeAlgorithm.<this>) (rectangle, ellipse or ellipse2014) instead of its reference_tube; the omc of --ompython_omhome needs the tube argument.")
 parser.add_argument('--reference_tolerance', type=float, default=None, help="The tolerance (rangeDelta) of the rectangle and ellipse tubes for every library instead of its reference_tolerance. Without either, diffSimulationResults uses its default, which is that of csv-compare.")
 parser.add_argument('--omjlbackend', default='', help="Translate and simulate every model with OMBackend.jl instead of omc's own backend, reading the flat model of the tested omc's frontend through OMCompiler.jl (an omc built with -DOM_OMC_ENABLE_RUST=ON). The value is the directory omJLBackend/setup.jl prepared. Each model runs in a Julia process of its own and writes a CSV result file.")
@@ -84,18 +85,21 @@ fmisimulators = shared.parseFmiSimulators(args.fmisimulator)
 fmisimulator = fmisimulators[0][1] if fmisimulators else None
 wasmfmurunners = shared.parseWasmFmuRunners(args.wasmfmu)
 solvers = shared.parseSolvers(args.solver)
+targets = shared.parseTargets(args.target)
 omJLBackend = os.path.abspath(args.omjlbackend) if args.omjlbackend else ""
-if len([x for x in (fmisimulators, wasmfmurunners, solvers) if x]) > 1:
-  raise Exception("--fmisimulator, --wasmfmu and --solver each fan one build out into several "
+if len([x for x in (fmisimulators, wasmfmurunners, solvers, targets) if x]) > 1:
+  raise Exception("--fmisimulator, --wasmfmu, --solver and --target each fan one translation out into several "
                   "result branches; a job runs one of them, not several.")
-# Everything one build is simulated by, whichever of the three it is.
-runnerNames = [n for (n, _) in fmisimulators or wasmfmurunners or solvers]
+# Everything one translation is simulated by, whichever of the four it is.
+runnerNames = [n for (n, _) in fmisimulators or wasmfmurunners or solvers or targets]
 
 def branchForRunner(name):
   if fmisimulators:
     return shared.branchForSimulator(branch, name)
   if wasmfmurunners:
     return shared.branchForWasmFmuRunner(branch, name)
+  if targets:
+    return dict(targets)[name]
   return shared.branchForSolver(branch, name)
 
 # One branch per runner, where its own runner belongs: a job given only FMPy on
@@ -491,8 +495,8 @@ else:
 
 omJLBackendVersion = ""
 if omJLBackend:
-  if allTestsFmi or wasmfmurunners or solvers:
-    raise Exception("--omjlbackend simulates with OMBackend.jl; it cannot be combined with --fmi, --wasmfmu or --solver")
+  if allTestsFmi or wasmfmurunners or solvers or targets:
+    raise Exception("--omjlbackend simulates with OMBackend.jl; it cannot be combined with --fmi, --wasmfmu, --solver or --target")
   # Before any model is tested, so that an environment that does not load fails the job once.
   omJLBackendVersion = check_output_log(shared.omJLBackendCommand(args.julia, omJLBackend, "--version"), stderr=subprocess.STDOUT,
                                     env=dict(os.environ, **shared.omJLBackendEnvironment(omJLBackend))).decode().strip().splitlines()[-1]
@@ -754,6 +758,8 @@ def restrictRunners(conf, names):
     conf["wasmfmurunners"] = names
   elif solvers:
     conf["solvers"] = names
+  elif targets:
+    conf["targets"] = names
 
 def ranRunner(libname, runner):
   """Whether the run owed that library the results of that runner."""
@@ -818,7 +824,9 @@ for (library,conf) in configs:
   conf["omc_thread_cmd"] = omc_threads
   conf["haveCppRuntime"] = haveCppRuntime
   conf["ulimitMemory"] = conf.get("ulimitMemory") or ulimitMemory
-  if conf["simCodeTarget"]=="wasm-jit":
+  if targets:
+    conf["targets"] = [n for (n, _) in targets]
+  if conf["simCodeTarget"]=="wasm-jit" or "wasm-jit" in (conf.get("targets") or []):
     # The JIT reserves ~4 GB of address space per wasm memory on top of what omc
     # itself maps, which does not fit in the default virtual memory limit
     conf["ulimitMemory"] = max(conf["ulimitMemory"], 16*1024*1024)
@@ -1155,7 +1163,7 @@ def progress(done, total):
 # model-independent, but compiling them costs gigabytes of Cranelift each. Fill
 # the per-user cache once here rather than in every one of thousands of omc
 # processes, and outside runScript, whose ulimit -v the compile does not fit in.
-if any(data.get("simCodeTarget") == "wasm-jit" for (_, _, _, _, data) in tests):
+if any(data.get("simCodeTarget") == "wasm-jit" or "wasm-jit" in (data.get("targets") or []) for (_, _, _, _, data) in tests):
   print("Precompiling the wasm-jit artifacts")
   sys.stdout.flush()
   try:
@@ -1230,15 +1238,24 @@ def simulatedTime(simulated):
     sim = simulated.get("sim") or 0.0
   return sim + ((simulated.get("diff") or {}).get("time") or 0.0)
 
-def runnerExecTime(data, simulated):
-  """The wall clock one runner of an FMU or of an artifact cost.
+def runnerOwnTime(data, runner):
+  """What one runner cost on its own: its simulation and verification, and with
+  --target all that testmodel.py timed as the target's own, code generation and
+  build included."""
+  if data.get("targetRunners"):
+    return runner.get("own") or 0.0
+  return simulatedTime(runner)
 
-  exectime is the whole run of the model, and all but the simulations is shared
-  by its runners, so each reports the shared part plus only its own simulation.
+def runnerExecTime(data, simulated):
+  """The wall clock one runner of an FMU, an artifact or a translation cost.
+
+  exectime is the whole run of the model, and all but what each runner did on
+  its own is shared by its runners, so each reports the shared part plus only
+  its own.
   """
   runners = [data] + list((data.get("simulators") or {}).values())
-  shared_time = (data.get("exectime") or 0.0) - sum(simulatedTime(r) for r in runners)
-  return max(0.0, shared_time) + simulatedTime(simulated)
+  shared_time = (data.get("exectime") or 0.0) - sum(runnerOwnTime(data, r) for r in runners)
+  return max(0.0, shared_time) + runnerOwnTime(data, simulated)
 
 def drExtracted(data):
   """Whether the data reconciliation extracted its model from this one.
@@ -1254,7 +1271,8 @@ def resultValues(model, libname, data, simulator=None):
 
   Everything up to the build is what the model cost whatever simulates it, so
   the simulators of one FMU share it and differ only in the simulation, the
-  verification and how far they got.
+  verification and how far they got. The targets of one translation (--target)
+  share what comes before the templates.
   """
   simulated = data if simulator is None else (data.get("simulators") or {}).get(simulator)
   if simulated is None:
@@ -1267,8 +1285,8 @@ def resultValues(model, libname, data, simulator=None):
     data.get("frontend") or 0.0,
     data.get("backend") or 0.0,
     data.get("simcode") or 0.0,
-    data.get("templates") or 0.0,
-    data.get("build") or 0.0,
+    simulated.get("templates", data.get("templates")) or 0.0,
+    simulated.get("build", data.get("build")) or 0.0,
     simulated.get("sim") or 0.0,
     diff.get("time") or 0.0,
     len(diff.get("vars") or []),
@@ -1485,14 +1503,22 @@ def dataForSimulator(data, simulator):
   """The results of one model as one simulator saw them.
 
   Everything up to the build is shared, so only the simulation, the comparison
-  against the reference file and the phase come from the simulator itself.
+  against the reference file and the phase come from the simulator itself; the
+  targets of one translation (--target) also have their own templates, build
+  and execution time.
   """
-  if simulator is None:
+  if simulator is None and not data.get("targetRunners"):
     return data
+  if simulator is None:
+    return dict(data, exectime=runnerExecTime(data, data))
   simulated = (data.get("simulators") or {}).get(simulator)
   merged = dict(data)
   merged["sim"] = (simulated or {}).get("sim")
   merged["diff"] = (simulated or {}).get("diff")
+  if data.get("targetRunners"):
+    for key in ("templates", "build"):
+      merged[key] = (simulated or {}).get(key)
+    merged["exectime"] = runnerExecTime(data, simulated or {})
   # A model that never got as far as being simulated stopped in the build,
   # which every simulator of it shares.
   merged["phase"] = simulated.get("phase") if simulated is not None else phaseWithoutSimulator(data)
