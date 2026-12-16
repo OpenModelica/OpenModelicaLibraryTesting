@@ -62,6 +62,8 @@ else
   Pkg.add("OMBackend")
   Pkg.update("OMBackend")
 end
+#= run.jl as a package (OMJLBackendHarness), for the sysimage to hold its compiled functions =#
+Pkg.develop(Pkg.PackageSpec(path = joinpath(@__DIR__, "OMJLBackendHarness")))
 Pkg.instantiate()
 Pkg.build()
 Pkg.precompile(; strict = true)
@@ -74,7 +76,8 @@ const SYSIMAGE_KEY = joinpath(DIR, "sysimage.key")
 function sysimageKey()::String
   local parts = [string(VERSION), read(joinpath(ENVIRONMENT, "Manifest.toml"), String),
                  readchomp(`git -C $OMCOMPILER rev-parse HEAD:./`), read(`git -C $OMCOMPILER diff HEAD -- .`, String)]
-  for f in ("run.jl", "workload.jl")
+  for f in ("run.jl", "workload.jl", joinpath("OMJLBackendHarness", "Project.toml"),
+            joinpath("OMJLBackendHarness", "src", "OMJLBackendHarness.jl"))
     push!(parts, read(joinpath(@__DIR__, f), String))
   end
   return bytes2hex(SHA.sha256(join(parts, "\n")))
@@ -84,7 +87,7 @@ const JULIA = joinpath(Sys.BINDIR, Base.julia_exename())
 
 const BUILD_SYSIMAGE = """
 import PackageCompiler
-PackageCompiler.create_sysimage(["OMBackend", "OMCompiler", "JSON", "SciMLBase"]; project = ENV["OMJLBACKEND_ENVIRONMENT"],
+PackageCompiler.create_sysimage(["OMBackend", "OMCompiler", "JSON", "SciMLBase", "OMJLBackendHarness"]; project = ENV["OMJLBACKEND_ENVIRONMENT"],
                                 sysimage_path = ENV["OMJLBACKEND_SYSIMAGE"],
                                 precompile_execution_file = ENV["OMJLBACKEND_WORKLOAD"])
 """

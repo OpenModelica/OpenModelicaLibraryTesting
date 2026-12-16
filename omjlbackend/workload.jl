@@ -2,7 +2,8 @@
    tested model. OMJLBACKEND_OMHOME is the omc to use and OMJLBACKEND_LIBRARIES a directory holding
    Modelica 4.1.0. =#
 
-include(joinpath(@__DIR__, "run.jl"))
+import JSON
+using OMJLBackendHarness: OMCompiler, PhaseFailed, Run, checkLoaded, omcElements, readExperiment, runModel, seconds
 
 const MODELS = [
   ("Modelica.Mechanics.Rotational.Examples.First", 1.0, ["time", "damper.phi_rel", "inertia3.phi"]),
@@ -38,5 +39,19 @@ for (model, stopTime, variables) in MODELS
   catch e
     e isa PhaseFailed || rethrow()
     println("workload: ", model, " failed in ", e.phase)
+  end
+end
+
+#= What a tested model's request has and the ones above do not: the files test.py listed, checked
+   against the loaded ones, and the call that reads the experiment. =#
+let dir = mktempdir(), request = joinpath(dir, "request.json")
+  local files = String[strip(strip(OMCompiler.evaluate("getSourceFile($c)")), '"') for c in omcElements(OMCompiler.evaluate("getClassNames()"))]
+  local model = first(first(MODELS))
+  write(request, JSON.json(Dict("loadFiles" => files, "statsFile" => joinpath(dir, "stats.json"),
+    "simulationOptions" => "getSimulationOptions($model,defaultTolerance=1e-06,defaultNumberOfIntervals=500)")))
+  redirect_stdout(devnull) do
+    local r = Run(request, seconds())
+    checkLoaded(r)
+    readExperiment(r)
   end
 end
