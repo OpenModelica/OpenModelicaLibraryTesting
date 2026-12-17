@@ -691,6 +691,11 @@ if conf.get("optlevel"):
   cflags = re.sub(r"\s*-march=\S+", "", cflags).strip()
   cflags += " " + conf["optlevel"]
   omc.sendExpression(str("setCFlags(\"%s\")" % cflags), parsed = False)
+  # For llvm and cranelift; an omc without -O only reports an error.
+  level = re.search(r"-O([0-3])\b", conf["optlevel"])
+  if level:
+    omc.sendExpression('setCommandLineOptions("-O%s")' % level.group(1), parsed = False)
+    omc.sendExpression("getErrorString()", parsed = False)
 
 omc.sendExpression('setModelicaPath("%s")' % (libraries+MSLpath,), parsed = False)
 
