@@ -8,3 +8,6 @@ Logging = "56ddb016-857b-54e1-b83d-db4d58db5568"
 OMBackend = "9400bd5f-7561-42f6-8760-03756753da50"
 OMCompiler = "5eee2e4c-d6e4-4c2a-a3d5-a5d6acef407f"
 SciMLBase = "0bca4576-84f4-4d90-8ffe-ffa030f20462"
+
+[compat]
+OMBackend = "2"
