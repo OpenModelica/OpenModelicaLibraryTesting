@@ -883,12 +883,13 @@ def runOMJLBackendWorker(request, timeout, slots):
     env[e[0]] = e[1]
   message = {"request": request, "log": os.path.abspath(simFile), "cwd": os.getcwd(),
              "env": dict([("OMJL_LOG_DIR", os.environ["OMJL_LOG_DIR"])] + [(e[0], e[1]) for e in conf["environmentSimulation"]])}
-  # A worker has one set of libraries loaded (what worker.jl's libraryKey reads of the request), and
-  # the environment and the memory limit it was started with: a model takes only a worker of all three.
+  # A worker has one set of libraries loaded (what worker.jl's libraryKey reads of the request), the
+  # environment it was started with (as it takes effect: the last value of a name) and its command
+  # (julia, its memory limits, the test.py it lives for): a model takes only a worker of all three.
   with open(request) as fp:
     req = json.load(fp)
   key = json.dumps([req["omhome"], req["modelicaPath"], req["loadFiles"], req["commands"],
-                    sorted([e[0], e[1]] for e in conf["environmentSimulation"]), limit])
+                    sorted(dict((e[0], e[1]) for e in conf["environmentSimulation"]).items()), command])
   with open(errFile, 'a+') as fp:
     fp.write("omjlbackend/worker.jl: %s [Timeout %s]\n" % (" ".join(shlex.quote(a) for a in command), timeout))
   try:

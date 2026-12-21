@@ -88,9 +88,9 @@ wasmfmurunners = shared.parseWasmFmuRunners(args.wasmfmu)
 solvers = shared.parseSolvers(args.solver)
 targets = shared.parseTargets(args.target)
 omJLBackend = os.path.abspath(args.omjlbackend) if args.omjlbackend else ""
-if omJLBackend and args.omjlbackendWorkers > 0:
-  # read by testmodel.py, which test.py starts with this environment
-  os.environ["OMJLBACKEND_WORKERS"] = str(args.omjlbackendWorkers)
+# read by testmodel.py, which test.py starts with this environment: always set, so that 0 is not
+# overridden by a value test.py inherited
+os.environ["OMJLBACKEND_WORKERS"] = str(max(args.omjlbackendWorkers, 0) if omJLBackend else 0)
 if len([x for x in (fmisimulators, wasmfmurunners, solvers, targets) if x]) > 1:
   raise Exception("--fmisimulator, --wasmfmu, --solver and --target each fan one translation out into several "
                   "result branches; a job runs one of them, not several.")

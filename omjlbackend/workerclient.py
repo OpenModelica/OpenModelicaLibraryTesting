@@ -210,7 +210,9 @@ def run(directory, command, message, timeout, slots, env, key="", startTimeout=1
             break
           if s is None:
             if own and attempt == 0:
-              break   # its worker is gone: the second pass may start one here
+              # its worker is gone: its socket removed, so that the second pass starts one here
+              kill(sock)
+              break
             with open(sock + ".key", "w") as fp:
               fp.write(key)
             s = _start(command, sock, os.path.join(directory, "slot-%d.log" % k), env, startTimeout)
