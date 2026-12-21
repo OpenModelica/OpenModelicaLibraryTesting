@@ -42,8 +42,9 @@ parser.add_argument('--solver', action='append', default=[], help="Build every m
 parser.add_argument('--target', action='append', default=[], help="Translate every model once for several simCodeTargets (omc's --simCodeTarget=<list>) and build and simulate it once per target, so that testing another code generator costs no frontend and backend. Each value is target or target:table, comma-separated or repeated; the table defaults to the one the job of that target fills (cranelift, c-new, llvm, wasm-jit, ...). The first target's files keep their names; wasm-jit has to come last. Every target gets its own templates, build and simulation times; the times up to the SimCode are shared.")
 parser.add_argument('--reference_tube', default='', help="Compare every library's results with diffSimulationResults(tube=OpenModelica.Scripting.TubeAlgorithm.<this>) (rectangle, ellipse or ellipse2014) instead of its reference_tube; the omc of --ompython_omhome needs the tube argument.")
 parser.add_argument('--reference_tolerance', type=float, default=None, help="The tolerance (rangeDelta) of the rectangle and ellipse tubes for every library instead of its reference_tolerance. Without either, diffSimulationResults uses its default, which is that of csv-compare.")
-parser.add_argument('--omjlbackend', default='', help="Translate and simulate every model with OMBackend.jl instead of omc's own backend, reading the flat model of the tested omc's frontend through OMCompiler.jl (an omc built with -DOM_OMC_ENABLE_RUST=ON). The value is the directory omJLBackend/setup.jl prepared. Each model runs in a Julia process of its own and writes a CSV result file.")
+parser.add_argument('--omjlbackend', default='', help="Translate and simulate every model with OMBackend.jl instead of omc's own backend, reading the flat model of the tested omc's frontend through OMCompiler.jl (an omc built with -DOM_OMC_ENABLE_RUST=ON). The value is the directory omJLBackend/setup.jl prepared. Each model runs in a Julia process of its own (or see --omjlbackend-workers) and writes a CSV result file.")
 parser.add_argument('--julia', default='julia', help="The Julia executable --omjlbackend runs.")
+parser.add_argument('--omjlbackend-workers', dest='omjlbackendWorkers', type=int, default=0, help="With --omjlbackend: run the models in this many Julia processes that stay between models (omjlbackend/worker.jl) instead of a process per model. A process serves one set of libraries; it ends, and the next model starts a new one, when its resident memory passes 3000 MB (OMJLBACKEND_WORKER_RSS_MB). Heavy and exclusive models, and models that find no process for their libraries, run in a process of their own. 0: a process per model.")
 parser.add_argument('--solverflags', default='', help="Simulate every model with the simflags of this configs/solvers.json entry, followed by --extrasimflags so that those can override them. Unlike --solver the results stay in --branch, and it works for every simCodeTarget, wasm-jit included.")
 parser.add_argument('--ulimitvmem', help="Virtual memory limit (in kB) (linux only)", type=int, default=8*1024*1024)
 parser.add_argument('--heavyjobs', help="How many of the models listed in --heavymodels may run at the same time. They are the handful that need gigabytes each, and running sixteen of them together is what takes the machine out of memory.", type=int, default=4)
@@ -87,6 +88,9 @@ wasmfmurunners = shared.parseWasmFmuRunners(args.wasmfmu)
 solvers = shared.parseSolvers(args.solver)
 targets = shared.parseTargets(args.target)
 omJLBackend = os.path.abspath(args.omjlbackend) if args.omjlbackend else ""
+# read by testmodel.py, which test.py starts with this environment: always set, so that 0 is not
+# overridden by a value test.py inherited
+os.environ["OMJLBACKEND_WORKERS"] = str(max(args.omjlbackendWorkers, 0) if omJLBackend else 0)
 if len([x for x in (fmisimulators, wasmfmurunners, solvers, targets) if x]) > 1:
   raise Exception("--fmisimulator, --wasmfmu, --solver and --target each fan one translation out into several "
                   "result branches; a job runs one of them, not several.")
@@ -1055,7 +1059,7 @@ if errorOccurred:
 print("Created .conf.json files")
 sys.stdout.flush()
 
-def runScript(c, timeout, memoryLimit, runverbose):
+def runScript(c, timeout, memoryLimit, runverbose, ownProcess=False):
   j = os.path.normpath("files/%s.stat.json" % c)
   try:
     os.remove(j)
@@ -1070,7 +1074,9 @@ def runScript(c, timeout, memoryLimit, runverbose):
   if isWin:
     res_cmd = runCommand("%s testmodel.py --win %s --msysEnvironment=%s --libraries=\"%s\" %s --ompython_omhome=%s %s.conf.json > files/%s.cmdout 2>&1" % (pythonExecutablePopenWin, '--addmsl' if addmsl else "", msysEnvironment, librariespath, ("--docker %s --dockerExtraArgs '%s'" % (docker, " ".join(dockerExtraArgs))) if docker else "", ompython_omhome, c, c), prefix=c, timeout=timeout)
   else:
-    res_cmd = runCommand("ulimit -v %d; OMLT_JOB=%s ./testmodel.py %s --libraries=%s %s --ompython_omhome=%s %s.conf.json > files/%s.cmdout 2>&1" % (memoryLimit, c, '--addmsl' if addmsl else "", librariespath, ("--docker %s --dockerExtraArgs '%s'" % (docker, " ".join(dockerExtraArgs))) if docker else "", ompython_omhome, c, c), prefix=c, timeout=timeout)
+    # ownProcess: a heavy or exclusive model of an omjlbackend run is not sent to a worker that stays
+    # between models: it gets the whole memory limit, and its own process ends with it.
+    res_cmd = runCommand("ulimit -v %d; %sOMLT_JOB=%s ./testmodel.py %s --libraries=%s %s --ompython_omhome=%s %s.conf.json > files/%s.cmdout 2>&1" % (memoryLimit, "OMJLBACKEND_WORKERS=0 " if ownProcess else "", c, '--addmsl' if addmsl else "", librariespath, ("--docker %s --dockerExtraArgs '%s'" % (docker, " ".join(dockerExtraArgs))) if docker else "", ompython_omhome, c, c), prefix=c, timeout=timeout)
     killLeftovers(c)
 
   if res_cmd != 0:
@@ -1184,7 +1190,7 @@ def jobClass(test):
 services = testservices.start()
 shared.runCapped(tests,
                  jobClass,
-                 lambda test: runScript(test[3], testTimeout(test[0], test[4]), test[4]["ulimitMemory"], runverbose),
+                 lambda test: runScript(test[3], testTimeout(test[0], test[4]), test[4]["ulimitMemory"], runverbose, ownProcess=jobClass(test) is not None),
                  n_jobs, {"heavy": heavyJobs, "exclusive": 1}, progress)
 testservices.stop(services)
 stop=monotonic()
