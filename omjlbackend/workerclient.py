@@ -7,7 +7,7 @@ a session of its own): test.py kills what a finished model left running, and thi
 It ends by itself when the run's owner (test.py) is gone or it has been idle.
 
 A worker serves one set of libraries (its slot's .key file); see run."""
-import fcntl, hashlib, json, os, signal, socket, subprocess, tempfile, time
+import fcntl, hashlib, json, os, signal, socket, stat, subprocess, tempfile, time
 
 class Unavailable(Exception):
   """No worker could take the model: run it in a process of its own."""
@@ -61,9 +61,24 @@ def kill(sock):
 
 def socketDirectory(directory):
   """Where the sockets of the workers of `directory` are: a Unix socket's path is at most about
-  100 characters, which a job's own directory often is not."""
+  100 characters, which a job's own directory often is not.
+
+  The directory is this user's alone (mode 0700): only processes of this user can connect to a
+  worker or listen in its place. One that exists already is used if it is a directory of this user
+  that no one else can write to (one made by an earlier run with mode 0755 is closed to 0700);
+  otherwise (a link, another owner, writable by others) Unavailable, and the model runs in a
+  process of its own."""
   d = os.path.join(tempfile.gettempdir(), "omjlw-" + hashlib.sha1(os.path.abspath(directory).encode()).hexdigest()[:12])
-  os.makedirs(d, exist_ok=True)
+  try:
+    os.mkdir(d, 0o700)
+  except FileExistsError:
+    pass
+  st = os.lstat(d)
+  mode = stat.S_IMODE(st.st_mode)
+  if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid() or mode & 0o022:
+    raise Unavailable("the socket directory %s is not this user's alone (mode %o, owner %d)" % (d, mode, st.st_uid))
+  if mode & 0o077:
+    os.chmod(d, 0o700)
   return d
 
 #: A slot whose worker did not start is not tried again for this long: every model would wait
@@ -103,14 +118,37 @@ def _key(sock):
   except OSError:
     return None
 
+#: What a model's .sim file may hold while its worker writes to it, as a process of its own's
+#: (head -c 1048576), with room for the lines before.
+LOG_LIMIT = 1048576 + 4096
+
+def _capLog(log):
+  """The model's log cut to LOG_LIMIT. The worker appends to it (O_APPEND), so it goes on at the
+  end of what is left."""
+  try:
+    if log and os.path.getsize(log) > LOG_LIMIT:
+      os.truncate(log, LOG_LIMIT)
+  except OSError:
+    pass
+
 def _request(s, sock, message, timeout):
-  """The reply of the worker connected by `s` to `message`. Raises Failed (the worker is killed)."""
+  """The reply of the worker connected by `s` to `message`. Raises Failed (the worker is killed).
+  While it waits, the model's log is kept within LOG_LIMIT (checked every second)."""
+  deadline = time.monotonic() + timeout
   try:
     s.settimeout(timeout)
     s.sendall((json.dumps(message) + "\n").encode())
     data = b""
     while not data.endswith(b"\n"):
-      chunk = s.recv(65536)
+      left = deadline - time.monotonic()
+      if left <= 0:
+        raise socket.timeout()
+      s.settimeout(min(1.0, left))
+      try:
+        chunk = s.recv(65536)
+      except socket.timeout:
+        _capLog(message.get("log"))
+        continue
       if not chunk:
         break
       data += chunk

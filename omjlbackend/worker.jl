@@ -138,10 +138,12 @@ function handle(message::AbstractDict, models::Int)::Dict{String, Any}
     end
   end
   #= nothing of the model kept: its builds, generated code, compiled Modelica functions, tables =#
+  #= a model's result stands, but a process that could not drop what it kept takes no other model =#
   try
     OMBackend.clearCaches!()
   catch e
     @warn "clearCaches! failed" exception = e
+    isempty(BROKEN[]) && (BROKEN[] = "clearCaches! failed")
   end
   GC.gc()
   local (rss, vsize) = memoryMB()
