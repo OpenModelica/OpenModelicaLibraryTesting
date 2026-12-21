@@ -186,26 +186,6 @@
   {
     "library":"Buildings",
     "ignoreModelPrefix":["Buildings.Utilities.IO.BCVTB.Examples", "Buildings.Obsolete"],
-    "libraryVersion":"maint.12.x",
-    "libraryVersionNameForTests":"12",
-    "ulimitOmc":300,
-    "ulimitExeModels":{
-      "Buildings.Examples.DualFanDualDuct.ClosedLoop":390,
-      "Buildings.Fluid.Geothermal.ZonedBorefields.Examples.SeriesConnectedZones":390,
-      "Buildings.ThermalZones.EnergyPlus_24_2_0.Examples.SmallOffice.Guideline36Spring":450,
-      "Buildings.ThermalZones.EnergyPlus_24_2_0.Examples.SmallOffice.Guideline36Summer":420
-    },
-    "runOnceBeforeTesting":[["$resourceLocation/src/ThermalZones/install.py", "--binaries-for-os-only"]],
-    "environmentSimulation":[["SPAWNPATH", "$libraryLocation/Resources/bin/Spawn-light-*/linux64/bin"]],
-    "referenceFileExtension":"csv",
-    "referenceFileNameDelimiter":"_",
-    "referenceFilePreprocessor":"quoteCsvHeader",
-    "referenceFiles":"/mnt/ReferenceFiles/Buildings/csv/maint_12.x",
-	"extraCustomCommands":["setCFlags(getCFlags() + \" -Wno-error=implicit-function-declaration\")"]
-  },
-  {
-    "library":"Buildings",
-    "ignoreModelPrefix":["Buildings.Utilities.IO.BCVTB.Examples", "Buildings.Obsolete"],
     "libraryVersion":"maint.13.x",
     "libraryVersionNameForTests":"13",
     "ulimitOmc":300,

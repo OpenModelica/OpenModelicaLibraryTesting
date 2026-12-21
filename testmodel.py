@@ -555,13 +555,19 @@ sys.excepthook = uncaughtException
 with open(errFile, 'a+') as fp:
   fp.write("Running: %s\n" % " ".join(sys.argv))
 
+# --target: one translation for several simCodeTargets, each built and simulated
+# on its own. The first one is omc's main target; its files keep their names.
+targetNames = conf.get("targets") or []
+if targetNames:
+  conf["simCodeTarget"] = targetNames[0]
+  execstat["targetRunners"] = True
 if conf["simCodeTarget"] not in ["Cpp","C","C+Rust","cranelift","C.new","llvm","wasm-jit","OMJLBackend"]:
   with open(errFile, 'a+') as fp:
     fp.write("Unknown simCodeTarget in %s" % conf["simCodeTarget"])
   writeResultAndExit(1)
 # wasm-jit builds no makefile and no executable; the model is JIT-compiled inside
 # the omc that translated it and simulated there via simulate(resimulateExecutable=)
-isWasmJit = conf["simCodeTarget"]=="wasm-jit"
+isWasmJit = conf["simCodeTarget"]=="wasm-jit" and not targetNames
 # omjlbackend translates and simulates with OMBackend.jl in one Julia process; omc's frontend
 # runs in that process too. The libraries are loaded there only: what is read from the loaded
 # classes for the other targets (the packages' versions, the experiment), omjlbackend/run.jl
@@ -689,6 +695,11 @@ if conf.get("optlevel") and omc is not None:
   cflags = re.sub(r"\s*-march=\S+", "", cflags).strip()
   cflags += " " + conf["optlevel"]
   omc.sendExpression(str("setCFlags(\"%s\")" % cflags), parsed = False)
+  # For llvm and cranelift; an omc without -O only reports an error.
+  level = re.search(r"-O([0-3])\b", conf["optlevel"])
+  if level:
+    omc.sendExpression('setCommandLineOptions("-O%s")' % level.group(1), parsed = False)
+    omc.sendExpression("getErrorString()", parsed = False)
 
 if omc is not None:
   omc.sendExpression('setModelicaPath("%s")' % (libraries+MSLpath,), parsed = False)
@@ -791,6 +802,8 @@ daeMode = conf["simCodeTarget"] in ("C","C+Rust","cranelift","C.new","llvm","was
 daeModeSimFlags = "-s=ida" if daeMode else ""
 
 annotationSimFlags=""
+# The annotation's flags the wasm-jit runtime accepts, for --target with wasm-jit.
+annotationSimFlagsWasm=""
 cmd = 'getSimulationOptions(%s,defaultTolerance=%s,defaultNumberOfIntervals=%s)' % (conf["modelName"], conf["defaultTolerance"], max(conf["defaultNumberOfIntervals"], numberOfIntervalsInReference))
 simulationOptionsCmd = cmd
 if isOMJLBackend:
@@ -814,7 +827,22 @@ if conf["simCodeTarget"] in ("C","C+Rust","cranelift","C.new","llvm","wasm-jit")
         with open(errFile, 'a+') as fp:
           fp.write("Ignoring simflag -s=%s since the model is compiled with --daeMode, which needs -s=ida\n" % val)
       continue
-    if wasmJitAcceptsFlag("-%s=%s" % (flag,val)) if isWasmJit else shared.simulationAcceptsFlag(flagVal, checkOutput=False, cwd="..", isWin=isWin):
+    if targetNames:
+      if any(t != "wasm-jit" for t in targetNames):
+        if shared.simulationAcceptsFlag(flagVal, checkOutput=False, cwd="..", isWin=isWin):
+          annotationSimFlags+=" -%s=%s" % (flag,val)
+        else:
+          with open(errFile, 'a+') as fp:
+            fp.write("Ignoring simflag %s since the simulation runtime of the native targets does not accept it\n" % flagVal)
+      if "wasm-jit" in targetNames:
+        sendExpressionOldOrNew('setCommandLineOptions("--simCodeTarget=wasm-jit")')
+        if wasmJitAcceptsFlag("-%s=%s" % (flag,val)):
+          annotationSimFlagsWasm+=" -%s=%s" % (flag,val)
+        else:
+          with open(errFile, 'a+') as fp:
+            fp.write("Ignoring simflag %s for wasm-jit since its simulation runtime does not accept it\n" % flagVal)
+        sendExpressionOldOrNew('setCommandLineOptions("--simCodeTarget=%s")' % conf["simCodeTarget"])
+    elif wasmJitAcceptsFlag("-%s=%s" % (flag,val)) if isWasmJit else shared.simulationAcceptsFlag(flagVal, checkOutput=False, cwd="..", isWin=isWin):
       annotationSimFlags+=" -%s=%s" % (flag,val)
     else:
       with open(errFile, 'a+') as fp:
@@ -1009,6 +1037,11 @@ else:
   translateSimflags = (',simflags="%s"' % " ".join(f for f in (annotationSimFlags.strip(), conf["simFlags"].strip()) if f)) if conf.get("dataReconciliation") else ""
   cmd='translateModel(%s,tolerance=%g,outputFormat="%s",numberOfIntervals=%d,variableFilter="%s",fileNamePrefix="%s"%s)' % (conf["modelName"],tolerance,outputFormat,numberOfIntervals,variableFilter,conf["fileName"],translateSimflags)
   timedPhase = "frontend"
+  if targetNames:
+    targetsCmd = 'setCommandLineOptions("--simCodeTarget=%s")' % ",".join(targetNames)
+    with open(errFile, 'a+') as fp:
+      fp.write("Running command: %s\n" % targetsCmd)
+    sendExpressionOldOrNew(targetsCmd)
 with open(errFile, 'a+') as fp:
   fp.write("Running command: %s\n"%(cmd))
 try:
@@ -1053,6 +1086,11 @@ else:
   simcode    = omc.sendExpression("OpenModelica.Scripting.Internal.Time.timerTock(OpenModelica.Scripting.Internal.Time.RT_CLOCK_SIMCODE)")
   backend    = omc.sendExpression("OpenModelica.Scripting.Internal.Time.timerTock(OpenModelica.Scripting.Internal.Time.RT_CLOCK_BACKEND)")
   frontend   = omc.sendExpression("OpenModelica.Scripting.Internal.Time.timerTock(OpenModelica.Scripting.Internal.Time.RT_CLOCK_FRONTEND)")
+  # --target: the k-th target's code generation and the native compile in it;
+  # the compile clock is -1 when the target failed.
+  targetClocks = [tuple(omc.sendExpression("OpenModelica.Scripting.Internal.Time.timerAccumulated(OpenModelica.Scripting.Internal.Time.RT_CLOCK_TARGET_%s + %d)" % (clock, k))
+                        for clock in ("TEMPLATES", "COMPILE"))
+                  for k in range(len(targetNames))]
 
 # The --target omc wrote the makefile for: gcc for a MinGW omc, msvc for an MSVC one.
 winTarget = "gcc"
@@ -1060,7 +1098,7 @@ if isWin and not isOMJLBackend:
   winTarget = next((o.split("=", 1)[1] for o in omc.sendExpression("getCommandLineOptions()") if o.startswith("--target=")), winTarget)
 
 writeResult()
-if not isWasmJit or (useSimulate and not useColdHot):
+if (not isWasmJit or (useSimulate and not useColdHot)) and "wasm-jit" not in targetNames:
   # wasm-jit keeps the translated model in this session; it is needed to simulate
   omc = quit_omc(omc)
 
@@ -1102,17 +1140,18 @@ else:
 with open(errFile, 'a+') as fp:
   fp.write(err)
 
-if execstat["phase"] < 4:
+# With --target the main target failing leaves the others to build.
+if execstat["phase"] < (3 if targetNames else 4):
   writeResultAndExit(0)
 
 undeclaredRe = re.compile(r"error: (?:call to undeclared function|use of undeclared identifier|implicit declaration of function|'\w+' undeclared)")
 
-def undeclaredInInclude(output):
+def undeclaredInInclude(output, prefix):
   """The compiler errors of a build that failed because the Include code declares
   its functions only when OPENMODELICA_H_ is defined. The C target includes
   openmodelica.h and ModelicaUtilities.h before the Include code; cranelift,
   C.new and llvm compile it alone."""
-  source = "%s_includes.c" % conf["fileName"]
+  source = "%s_includes.c" % prefix
   try:
     with open(source, errors="replace") as fp:
       if "OPENMODELICA_H_" not in fp.read():
@@ -1121,12 +1160,14 @@ def undeclaredInInclude(output):
     return []
   return [l for l in output.splitlines() if l.startswith(source + ":") and undeclaredRe.search(l)]
 
-def make():
-  cmd = "make -j%s -f %s.makefile" % (conf["procCCompile"], conf["fileName"])
+def make(prefix=None, target=None):
+  prefix = prefix or conf["fileName"]
+  target = target or conf["simCodeTarget"]
+  cmd = "make -j%s -f %s.makefile" % (conf["procCCompile"], prefix)
   try:
     return checkOutputTimeout(cmd, conf["ulimitOmc"], conf)
   except TimeoutError as e:
-    errors = undeclaredInInclude(str(e)) if conf.get("includeNeedsOpenModelicaH") and conf["simCodeTarget"] in ("cranelift","C.new","llvm") else []
+    errors = undeclaredInInclude(str(e), prefix) if conf.get("includeNeedsOpenModelicaH") and target in ("cranelift","C.new","llvm") else []
     if not errors:
       raise
   workaround = 'MODELICAUSERCFLAGS="-DOPENMODELICA_H_ -include ModelicaUtilities.h"'
@@ -1138,7 +1179,10 @@ def make():
 
 start=monotonic()
 try:
-  if conf.get("fmi") or useWasmFmu:
+  if targetNames:
+    # Each target is built after the definitions below, see runTargets.
+    pass
+  elif conf.get("fmi") or useWasmFmu:
     if res:
       fmuExpectedLocation = "%s.fmu" % conf["fileName"].replace(".","_")
       execstat["build"] = max(0.0, buildmodel) # Older versions didn't separate translate and build times
@@ -1191,7 +1235,7 @@ if daeMode:
   wasmfmurunners = [(name, shared.wasmFmuRunner(name).get("daeModeSimflags") or flags) for (name, flags) in wasmfmurunners]
 # One build, several runs: an FMU simulated by several tools, a wasm FMU run
 # several ways and a model run by several solvers fan out the same way.
-runners = fmisimulators or wasmfmurunners or solverRunners
+runners = fmisimulators or wasmfmurunners or solverRunners or [(name, None) for name in targetNames]
 
 def fmi3Name(filename):
   """Where a file of the FMI 2.0 layout goes in the FMI 3.0 one."""
@@ -1357,10 +1401,11 @@ def simulateWasmFmu(name, runnerFlags, resFile, simFile):
     fp.write(res.get("messages") or "")
   return res
 
-def simulateExecutable(name, solverFlags, resFile, simFile):
+def simulateExecutable(name, solverFlags, resFile, simFile, prefix=None):
   """Run the built executable once, with the flags of one solver."""
   runDir = runnerDir(name)
-  exeName = "%s.bat" % conf["fileName"] if isWin else conf["fileName"]
+  prefix = prefix or conf["fileName"]
+  exeName = "%s.bat" % prefix if isWin else prefix
   exe = fromRunnerDir(runDir, exeName) if runDir else (".\\%s" % exeName if isWin else "./%s" % exeName)
   # A run sharing the directory with other solvers needs a result file of its own.
   # A run in a directory of its own needs one named explicitly either way: the
@@ -1377,8 +1422,10 @@ def simulateExecutable(name, solverFlags, resFile, simFile):
     for e in conf["environmentSimulation"]:
       fp.write("%s = %s\n" % (e[0], e[1]))
     fp.write("startTime=%g\nstopTime=%g\ntolerance=%g\nnumberOfIntervals=%d\nstepSize=%g\n" % (startTime,stopTime,tolerance,numberOfIntervals,stepSize))
-    if name:
+    if name and solverRunners:
       fp.write("Regular simulation (%s: %s): %s\n" % (name, shared.solver(name).get("description") or "", cmd))
+    elif name:
+      fp.write("Regular simulation (%s): %s\n" % (name, cmd))
     else:
       fp.write("Regular simulation: %s\n" % cmd)
   if isWin:
@@ -1394,97 +1441,6 @@ def simElapsed():
   if isOMJLBackend:
     return (simres or {}).get("sim") or 0.0
   return monotonic()-start
-
-start=monotonic()
-# Set when the first FMI simulator fails and there are others waiting for the
-# same FMU, so that its result file is not compared against the reference.
-firstSimulatorFailed = False
-# omc dying on its own alarm ends the run from inside sendExpressionTimeout, so
-# the handler below never runs; naming the phase covers that way out too.
-phaseStarts("sim")
-try:
-  # TODO: Timeout more reliably...
-  if conf.get("fmi"):
-    if not fmisimulators:
-      with open(simFile,"w") as fp:
-        fp.write("No FMI simulator available\n")
-      writeResultAndExit(0)
-    (name, command) = fmisimulators[0]
-    res = simulateFmu(name, command, resFile, simFile)
-  elif useWasmFmu:
-    (name, runnerFlags) = wasmfmurunners[0]
-    simres = simulateWasmFmu(name, runnerFlags, resFile, simFile)
-    if not simres.get("resultFile"):
-      # The same shape a failing FMI simulator takes: the handler below decides
-      # whether the other runners of this FMU still get their turn.
-      raise TimeoutError("%s failed to simulate the wasm FMU" % name)
-  elif isOMJLBackend:
-    if simres.get("cold") is not None:
-      execstat["simcold"] = simres["cold"].get("sim")
-      if simres.get("hotFailed"):
-        with open(errFile, 'a+') as fp:
-          fp.write("The hot run failed (%s); keeping the cold times\n" % simres["hotFailed"])
-    # The simulation ran with the translation; a result that was not written failed it too.
-    if simres.get("failed") or simres.get("running"):
-      execstat["sim"] = simElapsed()
-      writeResultAndExit(0)
-  elif isWasmJit:
-    if not useSimulate:
-      cmd = simulateCmd(resimulate=True)
-    with open(simFile,"w") as fp:
-      fp.write("startTime=%g\nstopTime=%g\ntolerance=%g\nnumberOfIntervals=%d\nstepSize=%g\n" % (startTime,stopTime,tolerance,numberOfIntervals,stepSize))
-      fp.write("wasm-jit simulation: %s\n" % cmd)
-    if not useSimulate:
-      simres = sendExpressionTimeout(omc, cmd, conf["ulimitExe"]) or {}
-    with open(simFile,"a+") as fp:
-      fp.write(simres.get("messages") or "")
-    if not simres.get("resultFile"):
-      execstat["sim"] = simElapsed()
-      writeResultAndExit(0)
-    if useColdHot:
-      execstat["simcold"] = simElapsed()
-      cmd = simulateCmd(resimulate=True)
-      with open(simFile,"a+") as fp:
-        fp.write("wasm-jit hot simulation: %s\n" % cmd)
-      hotres = sendExpressionTimeout(omc, cmd, conf["ulimitExe"]) or {}
-      with open(simFile,"a+") as fp:
-        fp.write(hotres.get("messages") or "")
-      if hotres.get("resultFile"):
-        simres = hotres
-      else:
-        with open(errFile, 'a+') as fp:
-          fp.write("The hot simulation failed; keeping the cold time\n")
-  else:
-    executable = os.path.normpath("%s.bat" % conf["fileName"] if isWin else conf["fileName"])
-    if not os.path.exists(executable):
-      with open(errFile, 'a+') as fp:
-        fp.write("The simulation executable %s does not exist\n" % executable)
-      execstat["sim"] = monotonic()-start
-      writeResultAndExit(0)
-    (name, solverFlags) = solverRunners[0] if solverRunners else (None, "")
-    res = simulateExecutable(name, solverFlags, resFile, simFile)
-  execstat["sim"] = simElapsed()
-  execstat["simwall"] = execstat["sim"] if isOMJLBackend else monotonic()-start
-  execstat["phase"] = 6
-  phaseEnded()
-except TimeoutError as e:
-  execstat["sim"] = monotonic()-start
-  execstat["simwall"] = execstat["sim"]
-  phaseEnded()
-  # checkOutputTimeout raises TimeoutError for a command that fails as well as
-  # for one that runs out of time, so this covers both.
-  if len(runners) > 1:
-    # The build is done and the other runners are about to use it. What the
-    # first one did says nothing about them, so record the failure and let them
-    # have their turn. Ending the model here would write them all down as having
-    # failed at this phase without ever being started, which is what the loop
-    # below already avoids for a failure in any simulator but the first.
-    firstSimulatorFailed = True
-    with open(errFile, 'a+') as fp:
-      fp.write("%s failed or timed out simulating it; the others still get to run it\n"
-               % runners[0][0])
-  else:
-    writeResultAndExit(0, True)
 
 def verifyAgainstReference(resFile, prefix, stat):
   """Compare one simulation result against the reference file.
@@ -1580,6 +1536,236 @@ def filterDiffVars(inFile, outFile, diffVars):
       fp.write("Failed to write the differing variables of %s to %s:\n%s" % (inFile, outFile, omc_new.sendExpression('OpenModelica.Scripting.getErrorString()', parsed = False)))
     if os.path.exists(outFile):
       os.remove(outFile)
+
+def simulateWasmJitTarget(name, prefix, resFile, simFile):
+  """Simulate the wasm-jit translation of a --target run in this omc session.
+
+  The resimulate JIT-compiles the model first and reports that as timeCompile,
+  which is the target's build.
+  """
+  runDir = runnerDir(name)
+  resultArgument = "-r=%s" % fromRunnerDir(runDir, resFile) if outputFormat != "empty" else ""
+  simflags = " ".join(x for x in (annotationSimFlagsWasm, conf["simFlags"], emit_protected, "-lv LOG_STATS",
+                                  "-inputPath=.." if runDir else "", resultArgument, daeModeSimFlags) if x.strip())
+  cmd = 'simulate(%s,startTime=%g,stopTime=%g,tolerance=%g,numberOfIntervals=%d,outputFormat="%s",variableFilter="%s",fileNamePrefix="%s",simflags="%s",resimulateExecutable="%s")' % (
+    conf["modelName"],startTime,stopTime,tolerance,numberOfIntervals,outputFormat,variableFilter,prefix,simflags,prefix)
+  with open(simFile, "w") as fp:
+    fp.write("startTime=%g\nstopTime=%g\ntolerance=%g\nnumberOfIntervals=%d\nstepSize=%g\n" % (startTime,stopTime,tolerance,numberOfIntervals,stepSize))
+    fp.write("wasm-jit simulation: %s\n" % cmd)
+  sendExpressionTimeout(omc, 'setCommandLineOptions("--simCodeTarget=wasm-jit")', conf["ulimitOmc"])
+  try:
+    if runDir:
+      sendExpressionTimeout(omc, 'cd("%s")' % runDir, conf["ulimitOmc"])
+    res = sendExpressionTimeout(omc, cmd, conf["ulimitOmc"] + conf["ulimitExe"]) or {}
+  finally:
+    try:
+      if runDir:
+        sendExpressionTimeout(omc, 'cd("..")', conf["ulimitOmc"])
+      sendExpressionTimeout(omc, 'setCommandLineOptions("--simCodeTarget=%s")' % conf["simCodeTarget"], conf["ulimitOmc"])
+    except Exception:
+      pass
+  with open(simFile, "a+") as fp:
+    fp.write(res.get("messages") or "")
+  return res
+
+def runTarget(k, name, stat, overhead):
+  """Build, simulate and verify the k-th target of the translation."""
+  prefix = shared.targetPrefix(conf["fileName"], name, k == 0)
+  (generated, compiled) = targetClocks[k]
+  if generated < 0:
+    stat["phase"] = min(execstat["phase"], 3)
+    return
+  # The code generation of a target run on its own also pays what the
+  # translation does after it, which this run did once.
+  stat["templates"] = generated - max(compiled, 0.0) + overhead
+  if compiled < 0:
+    stat["phase"] = 3
+    return
+  stat["phase"] = 4
+  simFileK = simFile if k == 0 else os.path.abspath("../files/%s_%s.sim" % (conf["fileName"], name)).replace('\\','/')
+  resFileK = resultFile(name)
+  if name == "wasm-jit":
+    start = monotonic()
+    phaseStarts("sim", stat)
+    try:
+      res = simulateWasmJitTarget(name, prefix, resFileK, simFileK)
+    except TimeoutError as e:
+      stat["sim"] = monotonic()-start
+      stat["simwall"] = stat["sim"]
+      phaseEnded()
+      with open(errFile, 'a+') as fp:
+        fp.write("%s timed out simulating the model: %s\n" % (name, e))
+      return
+    phaseEnded()
+    stat["build"] = compiled + (res.get("timeCompile") or 0.0)
+    if (res.get("messages") or "").startswith("Failed to build model"):
+      return
+    stat["phase"] = 5
+    stat["sim"] = res.get("timeSimulation") or (monotonic()-start)
+    stat["simwall"] = monotonic()-start - (res.get("timeCompile") or 0.0)
+    if not res.get("resultFile"):
+      return
+  else:
+    start = monotonic()
+    phaseStarts("build", stat)
+    try:
+      make(prefix, name)
+    except TimeoutError as e:
+      stat["build"] = compiled + monotonic()-start
+      phaseEnded()
+      with open(errFile, 'a+') as fp:
+        fp.write("%s failed or timed out building the model: %s\n" % (name, e))
+      return
+    phaseEnded()
+    stat["build"] = compiled + monotonic()-start
+    if not os.path.exists(os.path.normpath("%s.bat" % prefix if isWin else prefix)):
+      with open(errFile, 'a+') as fp:
+        fp.write("The simulation executable %s of %s does not exist\n" % (prefix, name))
+      return
+    stat["phase"] = 5
+    writeResult()
+    start = monotonic()
+    phaseStarts("sim", stat)
+    try:
+      simulateExecutable(name, "", resFileK, simFileK, prefix)
+    except TimeoutError as e:
+      stat["sim"] = monotonic()-start
+      stat["simwall"] = stat["sim"]
+      phaseEnded()
+      with open(errFile, 'a+') as fp:
+        fp.write("%s failed or timed out simulating the model: %s\n" % (name, e))
+      return
+    phaseEnded()
+    stat["sim"] = monotonic()-start
+    stat["simwall"] = stat["sim"]
+  stat["phase"] = 6
+  verifyAgainstReference(resFileK, artifactPrefix(name) + ".diff", stat)
+
+def runTargets():
+  """--target: build, simulate and verify every target of the one translation.
+  The first target's results are the model's own; each other one is a
+  simulator of it with its own templates, build and simulation."""
+  # translateModel ticks the build clock back by the main target's compile, so
+  # the classic templates clock less the targets' own code generation is what
+  # the translation did besides.
+  overhead = 0.0
+  if execstat.get("templates") is not None and targetClocks:
+    overhead = max(0.0, execstat["templates"] - (sum(max(t, 0.0) for (t, _) in targetClocks) - max(targetClocks[0][1], 0.0)))
+  execstat["build"] = None
+  global omc
+  # wasm-jit runs in this omc, which is done with once it has: the native
+  # targets are built and simulated without it, as on their own.
+  for k in sorted(range(len(targetNames)), key=lambda k: targetNames[k] != "wasm-jit"):
+    name = targetNames[k]
+    if k == 0:
+      stat = execstat
+    else:
+      stat = {"sim": None, "simwall": None, "diff": None, "templates": None, "build": None}
+      simulators[name] = stat
+    start = monotonic()
+    runTarget(k, name, stat, overhead)
+    # All that this target cost on its own, timed or not; the rest of the
+    # model's run is shared by the targets.
+    stat["own"] = max(targetClocks[k][0], 0.0) + monotonic() - start
+    writeResult()
+    if name == "wasm-jit":
+      omc = quit_omc(omc)
+
+if targetNames:
+  runTargets()
+  omc_new = quit_omc(omc_new)
+  writeResultAndExit(0)
+
+start=monotonic()
+# Set when the first FMI simulator fails and there are others waiting for the
+# same FMU, so that its result file is not compared against the reference.
+firstSimulatorFailed = False
+# omc dying on its own alarm ends the run from inside sendExpressionTimeout, so
+# the handler below never runs; naming the phase covers that way out too.
+phaseStarts("sim")
+try:
+  # TODO: Timeout more reliably...
+  if conf.get("fmi"):
+    if not fmisimulators:
+      with open(simFile,"w") as fp:
+        fp.write("No FMI simulator available\n")
+      writeResultAndExit(0)
+    (name, command) = fmisimulators[0]
+    res = simulateFmu(name, command, resFile, simFile)
+  elif useWasmFmu:
+    (name, runnerFlags) = wasmfmurunners[0]
+    simres = simulateWasmFmu(name, runnerFlags, resFile, simFile)
+    if not simres.get("resultFile"):
+      # The same shape a failing FMI simulator takes: the handler below decides
+      # whether the other runners of this FMU still get their turn.
+      raise TimeoutError("%s failed to simulate the wasm FMU" % name)
+  elif isOMJLBackend:
+    if simres.get("cold") is not None:
+      execstat["simcold"] = simres["cold"].get("sim")
+      if simres.get("hotFailed"):
+        with open(errFile, 'a+') as fp:
+          fp.write("The hot run failed (%s); keeping the cold times\n" % simres["hotFailed"])
+    # The simulation ran with the translation; a result that was not written failed it too.
+    if simres.get("failed") or simres.get("running"):
+      execstat["sim"] = simElapsed()
+      writeResultAndExit(0)
+  elif isWasmJit:
+    if not useSimulate:
+      cmd = simulateCmd(resimulate=True)
+    with open(simFile,"w") as fp:
+      fp.write("startTime=%g\nstopTime=%g\ntolerance=%g\nnumberOfIntervals=%d\nstepSize=%g\n" % (startTime,stopTime,tolerance,numberOfIntervals,stepSize))
+      fp.write("wasm-jit simulation: %s\n" % cmd)
+    if not useSimulate:
+      simres = sendExpressionTimeout(omc, cmd, conf["ulimitExe"]) or {}
+    with open(simFile,"a+") as fp:
+      fp.write(simres.get("messages") or "")
+    if not simres.get("resultFile"):
+      execstat["sim"] = simElapsed()
+      writeResultAndExit(0)
+    if useColdHot:
+      execstat["simcold"] = simElapsed()
+      cmd = simulateCmd(resimulate=True)
+      with open(simFile,"a+") as fp:
+        fp.write("wasm-jit hot simulation: %s\n" % cmd)
+      hotres = sendExpressionTimeout(omc, cmd, conf["ulimitExe"]) or {}
+      with open(simFile,"a+") as fp:
+        fp.write(hotres.get("messages") or "")
+      if hotres.get("resultFile"):
+        simres = hotres
+      else:
+        with open(errFile, 'a+') as fp:
+          fp.write("The hot simulation failed; keeping the cold time\n")
+  else:
+    executable = os.path.normpath("%s.bat" % conf["fileName"] if isWin else conf["fileName"])
+    if not os.path.exists(executable):
+      with open(errFile, 'a+') as fp:
+        fp.write("The simulation executable %s does not exist\n" % executable)
+      execstat["sim"] = monotonic()-start
+      writeResultAndExit(0)
+    (name, solverFlags) = solverRunners[0] if solverRunners else (None, "")
+    res = simulateExecutable(name, solverFlags, resFile, simFile)
+  execstat["sim"] = simElapsed()
+  execstat["simwall"] = execstat["sim"] if isOMJLBackend else monotonic()-start
+  execstat["phase"] = 6
+  phaseEnded()
+except TimeoutError as e:
+  execstat["sim"] = monotonic()-start
+  execstat["simwall"] = execstat["sim"]
+  phaseEnded()
+  # checkOutputTimeout raises TimeoutError for a command that fails as well as
+  # for one that runs out of time, so this covers both.
+  if len(runners) > 1:
+    # The build is done and the other runners are about to use it. What the
+    # first one did says nothing about them, so record the failure and let them
+    # have their turn. Ending the model here would write them all down as having
+    # failed at this phase without ever being started, which is what the loop
+    # below already avoids for a failure in any simulator but the first.
+    firstSimulatorFailed = True
+    with open(errFile, 'a+') as fp:
+      fp.write("%s failed or timed out simulating it; the others still get to run it\n"
+               % runners[0][0])
+  else:
+    writeResultAndExit(0, True)
 
 # The first simulator's results are the ones every non-FMI code path expects.
 # There is nothing to compare when it never produced any.

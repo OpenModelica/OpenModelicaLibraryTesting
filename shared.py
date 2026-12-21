@@ -533,6 +533,35 @@ def wasmFmuRunner(name):
                     % (name, ", ".join(sorted(known)), WASM_FMU_RUNNERS_FILE))
   return known[name]
 
+# The table each --simCodeTarget fills when --target names no other.
+targetTables = {"C": "master", "C+Rust": "c-plus-rust", "cranelift": "cranelift",
+                "C.new": "c-new", "llvm": "llvm", "wasm-jit": "wasm-jit"}
+
+def parseTargets(specs):
+  """The --target values as an ordered list of (simCodeTarget, table): a
+  comma-separated list of target or target:table."""
+  res = []
+  for spec in specs or []:
+    for item in spec.split(","):
+      item = item.strip()
+      if item:
+        (name, _, table) = item.partition(":")
+        if name not in targetTables:
+          raise Exception("Unknown --target %s; known are %s" % (name, ", ".join(targetTables)))
+        res.append((name, table or targetTables[name]))
+  seen = [n for (n, _) in res]
+  if len(set(seen)) != len(seen):
+    raise Exception("The same target is named twice: %s" % ", ".join(seen))
+  if "wasm-jit" in seen[:-1]:
+    raise Exception("--target: wasm-jit must come last, so that the main target of omc builds an executable")
+  return res
+
+def targetPrefix(fileName, target, main):
+  """The fileNamePrefix omc gives the files of a --simCodeTarget: the first one
+  keeps fileName, a further one gets _<target> with what is not [A-Za-z0-9_]
+  replaced by _."""
+  return fileName if main else "%s_%s" % (fileName, re.sub("[^A-Za-z0-9_]", "_", target))
+
 def parseWasmFmuRunners(names):
   """The --wasmfmu values as an ordered list of (name, simflags)."""
   res = []
