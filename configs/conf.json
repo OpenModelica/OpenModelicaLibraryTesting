@@ -529,29 +529,10 @@
     "libraryVersionNameForTests":"",
     "ulimitOmc":300,
     "ulimitExeModels":{
-      "ScalableTestSuite.Electrical.DistributionSystemAC.ScaledExperiments.DistributionSystemLinearIndividual_N_56_M_56":360,
-      "ScalableTestSuite.Electrical.DistributionSystemAC.ScaledExperiments.DistributionSystemLinear_N_56_M_56":360,
-      "ScalableTestSuite.Thermal.DistrictHeating.ScaledExperiments.HeatingSystem_N_80":390
-    },
-    "ulimitMemory":12582912,
-    "optlevel":"-Os -march=native",
-    "referenceFileExtension":"mat",
-    "referenceFileNameDelimiter":".",
-    "referenceFinalDot":"_res.",
-    "referenceFiles":{
-      "giturl":"https://github.com/casella/ScalableTestSuite-ref",
-      "destination":"ReferenceFiles/ScalableTestSuite"
-    }
-  },
-  {
-    "library":"ScalableTestSuite",
-    "libraryVersion":"master",
-    "libraryVersionNameForTests":"noopt",
-    "ulimitOmc":300,
-    "ulimitExeModels":{
       "ScalableTestSuite.Electrical.DistributionSystemAC.ScaledExperiments.DistributionSystemLinearIndividual_N_56_M_56":390,
       "ScalableTestSuite.Electrical.DistributionSystemAC.ScaledExperiments.DistributionSystemLinear_N_56_M_56":390,
-      "ScalableTestSuite.Thermal.Advection.ScaledExperiments.SteamPipe_N_1280":330
+      "ScalableTestSuite.Thermal.Advection.ScaledExperiments.SteamPipe_N_1280":330,
+      "ScalableTestSuite.Thermal.DistrictHeating.ScaledExperiments.HeatingSystem_N_80":390
     },
     "ulimitMemory":12582912,
     "optlevel":"-O0",
