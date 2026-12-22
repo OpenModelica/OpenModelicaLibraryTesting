@@ -4,11 +4,6 @@
   "BuildingSystems.Applications.DistrictSimulation.HCBC_DHN": 7.01,
   "BuildingSystems.HAM.HeatConduction.Examples.HeatConduction1DArray": 6.97
  },
- "Buildings_12": {
-  "Buildings.Controls.DemandResponse.Examples.ClientLBNL90": 6.09,
-  "Buildings.DHC.Examples.Combined.SeriesConstantFlow": 4.65,
-  "Buildings.DHC.Examples.Combined.SeriesVariableFlow": 4.66
- },
  "Buildings_13": {
   "Buildings.Controls.DemandResponse.Examples.ClientLBNL90": 6.09,
   "Buildings.DHC.Examples.Combined.SeriesConstantFlow": 4.65,
@@ -142,37 +137,20 @@
  },
  "ScalableTestSuite": {
   "ScalableTestSuite.Electrical.BreakerCircuits.ScaledExperiments.BreakerNetworkDelayed_N_1280_M_10": 5.73,
-  "ScalableTestSuite.Electrical.DistributionSystemAC.ScaledExperiments.DistributionSystemLinearIndividual_N_40_M_40": 6.13,
+  "ScalableTestSuite.Electrical.DistributionSystemAC.ScaledExperiments.DistributionSystemLinearIndividual_N_40_M_40": 6.17,
   "ScalableTestSuite.Electrical.DistributionSystemAC.ScaledExperiments.DistributionSystemLinearIndividual_N_56_M_56": 10.46,
   "ScalableTestSuite.Electrical.DistributionSystemAC.ScaledExperiments.DistributionSystemLinear_N_20_M_20": 4.29,
+  "ScalableTestSuite.Electrical.DistributionSystemAC.ScaledExperiments.DistributionSystemLinear_N_28_M_28": 8.15,
   "ScalableTestSuite.Electrical.DistributionSystemAC.ScaledExperiments.DistributionSystemLinear_N_40_M_40": 7.39,
   "ScalableTestSuite.Electrical.DistributionSystemAC.ScaledExperiments.DistributionSystemLinear_N_56_M_56": 10.37,
   "ScalableTestSuite.Electrical.DistributionSystemDC.ScaledExperiments.DistributionSystemModelicaActiveLoads_N_56_M_56": 4.51,
-  "ScalableTestSuite.Electrical.DistributionSystemDC.ScaledExperiments.DistributionSystemModelicaActiveLoads_N_80_M_80": 7.07,
-  "ScalableTestSuite.Electrical.DistributionSystemDC.ScaledExperiments.DistributionSystemModelicaIndividual_N_80_M_80": 8.33,
-  "ScalableTestSuite.Electrical.DistributionSystemDC.ScaledExperiments.DistributionSystemModelica_N_112_M_112": 7.7,
-  "ScalableTestSuite.Electrical.DistributionSystemDC.ScaledExperiments.DistributionSystemModelica_N_56_M_56": 4.39,
-  "ScalableTestSuite.Electrical.DistributionSystemDC.ScaledExperiments.DistributionSystemModelica_N_80_M_80": 7.3,
-  "ScalableTestSuite.Elementary.ParameterArrays.ScaledExperiments.Table_N_140_M_140": 9.54,
-  "ScalableTestSuite.Elementary.ParameterArrays.ScaledExperiments.Table_N_200_M_200": 11.92,
-  "ScalableTestSuite.Thermal.Advection.ScaledExperiments.SimpleAdvection_N_12800": 4.97
- },
- "ScalableTestSuite_noopt": {
-  "ScalableTestSuite.Electrical.BreakerCircuits.ScaledExperiments.BreakerNetworkDelayed_N_1280_M_10": 5.73,
-  "ScalableTestSuite.Electrical.DistributionSystemAC.ScaledExperiments.DistributionSystemLinearIndividual_N_40_M_40": 6.17,
-  "ScalableTestSuite.Electrical.DistributionSystemAC.ScaledExperiments.DistributionSystemLinearIndividual_N_56_M_56": 8.33,
-  "ScalableTestSuite.Electrical.DistributionSystemAC.ScaledExperiments.DistributionSystemLinear_N_20_M_20": 4.29,
-  "ScalableTestSuite.Electrical.DistributionSystemAC.ScaledExperiments.DistributionSystemLinear_N_28_M_28": 8.15,
-  "ScalableTestSuite.Electrical.DistributionSystemAC.ScaledExperiments.DistributionSystemLinear_N_40_M_40": 6.34,
-  "ScalableTestSuite.Electrical.DistributionSystemAC.ScaledExperiments.DistributionSystemLinear_N_56_M_56": 7.07,
-  "ScalableTestSuite.Electrical.DistributionSystemDC.ScaledExperiments.DistributionSystemModelicaActiveLoads_N_56_M_56": 4.49,
   "ScalableTestSuite.Electrical.DistributionSystemDC.ScaledExperiments.DistributionSystemModelicaActiveLoads_N_80_M_80": 8.59,
-  "ScalableTestSuite.Electrical.DistributionSystemDC.ScaledExperiments.DistributionSystemModelicaIndividual_N_80_M_80": 7.28,
+  "ScalableTestSuite.Electrical.DistributionSystemDC.ScaledExperiments.DistributionSystemModelicaIndividual_N_80_M_80": 8.33,
   "ScalableTestSuite.Electrical.DistributionSystemDC.ScaledExperiments.DistributionSystemModelica_N_112_M_112": 7.77,
   "ScalableTestSuite.Electrical.DistributionSystemDC.ScaledExperiments.DistributionSystemModelica_N_56_M_56": 4.39,
   "ScalableTestSuite.Electrical.DistributionSystemDC.ScaledExperiments.DistributionSystemModelica_N_80_M_80": 8.4,
   "ScalableTestSuite.Elementary.ParameterArrays.ScaledExperiments.Table_N_140_M_140": 9.54,
   "ScalableTestSuite.Elementary.ParameterArrays.ScaledExperiments.Table_N_200_M_200": 11.99,
-  "ScalableTestSuite.Thermal.Advection.ScaledExperiments.SimpleAdvection_N_12800": 4.96
+  "ScalableTestSuite.Thermal.Advection.ScaledExperiments.SimpleAdvection_N_12800": 4.97
  }
 }
