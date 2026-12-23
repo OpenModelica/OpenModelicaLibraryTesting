@@ -55,7 +55,7 @@ parser.add_argument('-v', '--verbose', action="store_true", help="Verbose mode."
 parser.add_argument('--execAllTests', action="store_true", help="Force all tests to be executed", default=False)
 parser.add_argument('--noSync', action="store_true", help="Move files using python instead of rsync", default=False)
 parser.add_argument('--omplot', default='https://playground.openmodelica.org/latest/omplot/', help="OMPlot page a failed verification links to. A relative URL is resolved against the library's report page. The page must be able to fetch the report's files, so use a copy hosted with the report if that is private.")
-parser.add_argument('--timeout', default=0, help="=[value] timeout in seconds for each test, it overrides the timeout calculated by the script")
+parser.add_argument('--timeout', default=0, help="=[value] timeout in seconds for each part of a test, it overrides the timeout calculated by the script")
 parser.add_argument('--msysEnvironment', help = 'MSYS2 environment used by OpenModelica on Windows.',  default = 'ucrt64')
 parser.add_argument('--debug', action="store_true", help="turn on the DEBUG mode", default=False)
 parser.add_argument('--addmsl', action="store_true", help="add the MSL path to the OPENMODELICAPATH if the MSL is not detected in the libraries path", default=False)
@@ -312,7 +312,24 @@ def killLeftovers(name):
   with open(os.path.normpath("files/%s.err" % name), "a+") as errfile:
     errfile.write("Processes still running after the test, killed:\n  %s\n" % "\n  ".join(lines))
 
-def runCommand(cmd, prefix, timeout):
+def modified(path):
+  try:
+    return os.stat(path).st_mtime_ns
+  except OSError:
+    return None
+
+def joinParts(thread, timeout, results):
+  """Wait for the job of the thread, at most `timeout` seconds for each part of
+  it: testmodel.py writes its results after each part."""
+  written = modified(results)
+  deadline = monotonic() + timeout
+  while thread.is_alive() and monotonic() < deadline:
+    thread.join(min(5, max(0, deadline - monotonic())))
+    if modified(results) != written:
+      written = modified(results)
+      deadline = monotonic() + timeout
+
+def runCommand(cmd, prefix, timeout, results):
   process = [None]
   def target():
     if DEBUG:
@@ -331,7 +348,7 @@ def runCommand(cmd, prefix, timeout):
 
   thread = threading.Thread(target=target, daemon=True)
   thread.start()
-  thread.join(timeout)
+  joinParts(thread, timeout, results)
 
   gotTimeout = False
 
@@ -1068,9 +1085,11 @@ def runScript(c, timeout, memoryLimit, runverbose):
     sys.stdout.flush()
 
   if isWin:
-    res_cmd = runCommand("%s testmodel.py --win %s --msysEnvironment=%s --libraries=\"%s\" %s --ompython_omhome=%s %s.conf.json > files/%s.cmdout 2>&1" % (pythonExecutablePopenWin, '--addmsl' if addmsl else "", msysEnvironment, librariespath, ("--docker %s --dockerExtraArgs '%s'" % (docker, " ".join(dockerExtraArgs))) if docker else "", ompython_omhome, c, c), prefix=c, timeout=timeout)
+    res_cmd = runCommand("%s testmodel.py --win %s --msysEnvironment=%s --libraries=\"%s\" %s --ompython_omhome=%s %s.conf.json > files/%s.cmdout 2>&1" % (pythonExecutablePopenWin, '--addmsl' if addmsl else "", msysEnvironment, librariespath, ("--docker %s --dockerExtraArgs '%s'" % (docker, " ".join(dockerExtraArgs))) if docker else "", ompython_omhome, c, c), prefix=c, timeout=timeout, results=j)
   else:
-    res_cmd = runCommand("ulimit -v %d; OMLT_JOB=%s ./testmodel.py %s --libraries=%s %s --ompython_omhome=%s %s.conf.json > files/%s.cmdout 2>&1" % (memoryLimit, c, '--addmsl' if addmsl else "", librariespath, ("--docker %s --dockerExtraArgs '%s'" % (docker, " ".join(dockerExtraArgs))) if docker else "", ompython_omhome, c, c), prefix=c, timeout=timeout)
+    # exec: a shell that waits for testmodel.py ends at once on SIGTERM, and the
+    # results were read before testmodel.py had written them.
+    res_cmd = runCommand("ulimit -v %d; export OMLT_JOB=%s; exec ./testmodel.py %s --libraries=%s %s --ompython_omhome=%s %s.conf.json > files/%s.cmdout 2>&1" % (memoryLimit, c, '--addmsl' if addmsl else "", librariespath, ("--docker %s --dockerExtraArgs '%s'" % (docker, " ".join(dockerExtraArgs))) if docker else "", ompython_omhome, c, c), prefix=c, timeout=timeout, results=j)
     killLeftovers(c)
 
   if res_cmd != 0:
