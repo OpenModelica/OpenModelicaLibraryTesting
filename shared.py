@@ -117,8 +117,8 @@ def fixData(data,abortSimulationFlag,alarmFlag,overrideDefaults,defaultCustomCom
     data["libraryVersion"] = data.get("libraryVersion") or "default"
     data["libraryVersionLatestInPackageManager"] = data.get("libraryVersionLatestInPackageManager") or False
     data["libraryVersionExactMatch"] = data.get("libraryVersionExactMatch") or False
-    data["alarmFlag"] = data.get("alarmFlag") or (alarmFlag if data["simCodeTarget"] in ("C","C+Rust","cranelift","C.new","llvm","wasm-jit") else "")
-    data["abortSlowSimulation"] = data.get("abortSlowSimulation") or (abortSimulationFlag if data["simCodeTarget"] in ("C","C+Rust","cranelift","C.new","llvm","wasm-jit") else "")
+    data["alarmFlag"] = data.get("alarmFlag") or (alarmFlag if data["simCodeTarget"] in ("C","C+Rust","cranelift","C.new","llvm","llvm-O3","wasm-jit") else "")
+    data["abortSlowSimulation"] = data.get("abortSlowSimulation") or (abortSimulationFlag if data["simCodeTarget"] in ("C","C+Rust","cranelift","C.new","llvm","llvm-O3","wasm-jit") else "")
     data["simFlags"] = simulationFlags(data, data["ulimitExe"])
     if "changeHash" in data: # Force rebuilding the library due to change in the testing script
       data["changeHash"] = data["changeHash"]
@@ -534,7 +534,8 @@ def wasmFmuRunner(name):
 
 # The table each --simCodeTarget fills when --target names no other.
 targetTables = {"C": "master", "C+Rust": "c-plus-rust", "cranelift": "cranelift",
-                "C.new": "c-new", "llvm": "llvm", "wasm-jit": "wasm-jit"}
+                "C.new": "c-new", "llvm": "llvm", "llvm-O3": "llvm-O3",
+                "wasm-jit": "wasm-jit"}
 
 def parseTargets(specs):
   """The --target values as an ordered list of (simCodeTarget, table): a
