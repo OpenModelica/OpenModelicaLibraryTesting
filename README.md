@@ -520,6 +520,11 @@ step of the code generator and nothing else.
 The Jenkins job lists it as a column of the default overview.html, after
 c-new. A pull request can also run with it as `pull_request_target`.
 
+`llvm-O3` is the same target with `-O3` instead of the default `-O2`, also for
+a library whose `optlevel` sets another level. The `targets` job runs it with
+the other targets, from the same translation, and the reports list it after
+llvm.
+
 ### OMBackend.jl
 
 `--omjlbackend` translates and simulates every model with
