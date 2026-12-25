@@ -35,7 +35,7 @@ pipeline {
     booleanParam(name: 'c_plus_rust', defaultValue: false, description: 'master branch, with --simCodeTarget=C+Rust, filling c-plus-rust (ryzen-9950x). The C code generator emits what it does for --simCodeTarget=C; the executable links libSimulationRuntimeRust instead of libSimulationRuntimeC, so the difference against master is the simulation runtime alone. This is an experimental job that does not run on a fixed schedule.')
     booleanParam(name: 'cranelift', defaultValue: false, description: 'master branch, with --simCodeTarget=cranelift, filling cranelift (ryzen-9950x). omc compiles the model to native code with Cranelift instead of a C compiler and links libSimulationRuntimeC, so the difference against master is the code generator alone. This is an experimental job that does not run on a fixed schedule.')
     booleanParam(name: 'c_new', defaultValue: false, description: 'master branch, with --simCodeTarget=C.new, filling c-new (ryzen-9950x). omc lowers the model as for cranelift, but writes C source files that the C compiler compiles, and links libSimulationRuntimeC, so the difference against cranelift is the last step of the code generator alone. This is an experimental job that does not run on a fixed schedule.')
-    booleanParam(name: 'targets', defaultValue: false, description: 'master branch, translated once for cranelift, C.new, llvm, llvm-O3 and wasm-jit (--target), filling cranelift, c-new, llvm, llvm-O3 and wasm-jit (ryzen-9950x), as the jobs of these targets do. llvm-O3 is llvm with -O3 and has no job of its own. Each target is built and simulated on its own and has its own templates, build and simulation times; the frontend, backend and SimCode times are shared. This is an experimental job that does not run on a fixed schedule.')
+    booleanParam(name: 'targets', defaultValue: false, description: 'master branch, translated once for cranelift, C.new, llvm and wasm-jit (--target), filling cranelift, c-new, llvm and wasm-jit (ryzen-9950x), as the jobs of these targets do. Each target is built and simulated on its own and has its own templates, build and simulation times; the frontend, backend and SimCode times are shared. This is an experimental job that does not run on a fixed schedule.')
     booleanParam(name: 'llvm', defaultValue: false, description: 'master branch, with --simCodeTarget=llvm, filling llvm (ryzen-9950x). omc lowers the model as for cranelift and C.new, and compiles it to native code with LLVM. The executable links libSimulationRuntimeC, so the difference against cranelift is the last step of the code generator alone. This is an experimental job that does not run on a fixed schedule.')
     booleanParam(name: 'omjlbackend', defaultValue: false, description: 'master branch, translated and simulated with OMBackend.jl, filling omjlbackend (ryzen-9950x). omc\'s frontend runs inside Julia through OMCompiler.jl, which lowers the flat model for OMBackend.jl. This is an experimental job that does not run on a fixed schedule.')
     string(name: 'omjlbackend_rev', defaultValue: '', description: 'The branch, tag or commit of OMBackend.jl the omjlbackend job simulates with. Left empty, the newest release in the General registry that the [compat] of OMCompiler.jl admits.')
@@ -439,7 +439,7 @@ pipeline {
           expression { params.targets }
         }
         steps {
-          runRegressiontest('master', 'targets', '', '', false, '', '--target=cranelift,C.new,llvm,llvm-O3,wasm-jit', false, false)
+          runRegressiontest('master', 'targets', '', '', false, '', '--target=cranelift,C.new,llvm,wasm-jit', false, false)
         }
       }
       stage('omjlbackend') {
@@ -637,7 +637,7 @@ pipeline {
         GITBRANCHES_C_PLUS_RUST = 'c-plus-rust'
         GITBRANCHES_CRANELIFT = 'cranelift'
         GITBRANCHES_C_NEW = 'c-new'
-        GITBRANCHES_LLVM = 'llvm llvm-O3'
+        GITBRANCHES_LLVM = 'llvm'
         GITBRANCHES_OMJLBACKEND = 'omjlbackend'
         GITBRANCHES_SPECIAL = 'master newInst-newBackend'
         PYTHONIOENCODING = 'utf-8'
