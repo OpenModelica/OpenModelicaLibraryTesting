@@ -277,6 +277,15 @@ function signalPattern(name::String)::String
   return String(take!(io))
 end
 
+#= Each model is simulated once, with the parameters it has: OMBackend (2.3 on, withFixedParameters) may then take a
+   parameter as a constant where the translation gains from one (the part of a function call that reads only
+   constants and parameters is computed once). An older OMBackend translates as before. =#
+const FIXED_PARAMETERS = isdefined(OMBackend, :withFixedParameters)
+
+translateModel(fm, observed) = FIXED_PARAMETERS ?
+  OMBackend.withFixedParameters(() -> OMCompiler.translate(fm; observedFilter = observed)) :
+  OMCompiler.translate(fm; observedFilter = observed)
+
 #= Instantiates, translates and simulates the model, the classes loaded. omc keeps its arrays
    (scalarize = false: omc's debug flags -nfScalarize and vectorizeBindings, those of its new
    backend), so OMBackend gets array variables and equations instead of rolling scalars back into
@@ -292,7 +301,7 @@ function translateAndSimulate(r::Run; overwriteCache::Bool = false)
   local observed = observedFilter(String.(req["variables"]))
   local fm = try
     local kept = phase(() -> instantiate(req["model"]; scalarize = false), r, "frontend")
-    phase(() -> OMCompiler.translate(kept; observedFilter = observed), r, "translate")
+    phase(() -> translateModel(kept, observed), r, "translate")
     r.stats["arrays"] = true
     kept
   catch e
@@ -304,7 +313,7 @@ function translateAndSimulate(r::Run; overwriteCache::Bool = false)
     #= the failed translation is not what translate finds of the model =#
     OMBackend.forgetModel(req["model"])
     local scalarized = phase(() -> instantiate(req["model"]; scalarize = true), r, "frontend")
-    phase(() -> OMCompiler.translate(scalarized; observedFilter = observed), r, "translate")
+    phase(() -> translateModel(scalarized, observed), r, "translate")
     scalarized
   end
   return phase(r, "sim") do
