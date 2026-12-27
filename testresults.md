@@ -18,7 +18,8 @@
     Cranelift instead of a C compiler. Its `c-new` column is master with
     `--simCodeTarget=C.new`: the same lowering as cranelift, written as C
     source for the C compiler. Its `llvm` column is master with
-    `--simCodeTarget=llvm`: the same lowering, compiled to native code with LLVM
+    `--simCodeTarget=llvm`: the same lowering, compiled to native code with
+    LLVM. Its `llvm-O3` column is the same with `-O3` instead of `-O2`
   - [daeMode](https://libraries.openmodelica.org/branches/overview-dae.html):
     simulation with daeMode (compiler flag
     [--daeMode](https://openmodelica.org/doc/OpenModelicaUsersGuide/latest/omchelptext.html#omcflag-daemode))

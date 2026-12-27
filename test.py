@@ -39,7 +39,7 @@ parser.add_argument('--coldhot', action="store_true", help="Simulate each model 
 parser.add_argument('--fmisimulator', action='append', default=[], help="FMI simulator to run the FMUs with, as 'name=command' or just the command. Repeat it to simulate every FMU with several tools without building it more than once; the first one stores its results in --branch and each further one in <branch>-<name>, so --branch=master-fmi with OMSimulator and fmpy fills master-fmi and master-fmi-fmpy." )
 parser.add_argument('--wasmfmu', '--wasmjitrunner', action='append', dest='wasmfmu', default=[], help="Export every model once as a wasm FMU (buildModelFMU with fmuType=me_cs, platforms={wasm,<this machine>}, written unzipped) and simulate that one FMU each of these ways: 'me' and 'cs' are its FMI 3.0 interfaces, 'sim' runs the translated model the way simulate() does. Comma-separated or repeated; each one fills <branch>-<name>, so --branch=wasm-jit with me,cs fills wasm-jit-me and wasm-jit-cs, beside the wasm-jit a job without this option fills. See configs/wasm-fmu-runners.json. Only for simCodeTarget=wasm-jit.")
 parser.add_argument('--solver', action='append', default=[], help="Build every model once and simulate it once per solver, so that testing another solver costs a simulation rather than a build. 'default' is the model's own solver and each further name is a -s the simulation is given; comma-separated or repeated. Every solver stores its results in the table its entry names, so --branch=master with default,cvode,gbode fills master, cvode and gbode. See configs/solvers.json.")
-parser.add_argument('--target', action='append', default=[], help="Translate every model once for several simCodeTargets (omc's --simCodeTarget=<list>) and build and simulate it once per target, so that testing another code generator costs no frontend and backend. Each value is target or target:table, comma-separated or repeated; the table defaults to the one the job of that target fills (cranelift, c-new, llvm, wasm-jit, ...). The first target's files keep their names; wasm-jit has to come last. Every target gets its own templates, build and simulation times; the times up to the SimCode are shared.")
+parser.add_argument('--target', action='append', default=[], help="Translate every model once for several simCodeTargets (omc's --simCodeTarget=<list>) and build and simulate it once per target, so that testing another code generator costs no frontend and backend. Each value is target or target:table, comma-separated or repeated; the table defaults to the one the job of that target fills (cranelift, c-new, llvm, llvm-O3, wasm-jit, ...). The first target's files keep their names; wasm-jit has to come last. Every target gets its own templates, build and simulation times; the times up to the SimCode are shared.")
 parser.add_argument('--reference_tube', default='', help="Compare every library's results with diffSimulationResults(tube=OpenModelica.Scripting.TubeAlgorithm.<this>) (rectangle, ellipse or ellipse2014) instead of its reference_tube; the omc of --ompython_omhome needs the tube argument.")
 parser.add_argument('--reference_tolerance', type=float, default=None, help="The tolerance (rangeDelta) of the rectangle and ellipse tubes for every library instead of its reference_tolerance. Without either, diffSimulationResults uses its default, which is that of csv-compare.")
 parser.add_argument('--omjlbackend', default='', help="Translate and simulate every model with OMBackend.jl instead of omc's own backend, reading the flat model of the tested omc's frontend through OMCompiler.jl (an omc built with -DOM_OMC_ENABLE_RUST=ON). The value is the directory omJLBackend/setup.jl prepared. Each model runs in a Julia process of its own (or see --omjlbackend-workers) and writes a CSV result file.")
@@ -56,7 +56,7 @@ parser.add_argument('-v', '--verbose', action="store_true", help="Verbose mode."
 parser.add_argument('--execAllTests', action="store_true", help="Force all tests to be executed", default=False)
 parser.add_argument('--noSync', action="store_true", help="Move files using python instead of rsync", default=False)
 parser.add_argument('--omplot', default='https://playground.openmodelica.org/latest/omplot/', help="OMPlot page a failed verification links to. A relative URL is resolved against the library's report page. The page must be able to fetch the report's files, so use a copy hosted with the report if that is private.")
-parser.add_argument('--timeout', default=0, help="=[value] timeout in seconds for each test, it overrides the timeout calculated by the script")
+parser.add_argument('--timeout', default=0, help="=[value] timeout in seconds for each part of a test, it overrides the timeout calculated by the script")
 parser.add_argument('--msysEnvironment', help = 'MSYS2 environment used by OpenModelica on Windows.',  default = 'ucrt64')
 parser.add_argument('--debug', action="store_true", help="turn on the DEBUG mode", default=False)
 parser.add_argument('--addmsl', action="store_true", help="add the MSL path to the OPENMODELICAPATH if the MSL is not detected in the libraries path", default=False)
@@ -316,7 +316,24 @@ def killLeftovers(name):
   with open(os.path.normpath("files/%s.err" % name), "a+") as errfile:
     errfile.write("Processes still running after the test, killed:\n  %s\n" % "\n  ".join(lines))
 
-def runCommand(cmd, prefix, timeout):
+def modified(path):
+  try:
+    return os.stat(path).st_mtime_ns
+  except OSError:
+    return None
+
+def joinParts(thread, timeout, results):
+  """Wait for the job of the thread, at most `timeout` seconds for each part of
+  it: testmodel.py writes its results after each part."""
+  written = modified(results)
+  deadline = monotonic() + timeout
+  while thread.is_alive() and monotonic() < deadline:
+    thread.join(min(5, max(0, deadline - monotonic())))
+    if modified(results) != written:
+      written = modified(results)
+      deadline = monotonic() + timeout
+
+def runCommand(cmd, prefix, timeout, results):
   process = [None]
   def target():
     if DEBUG:
@@ -335,7 +352,7 @@ def runCommand(cmd, prefix, timeout):
 
   thread = threading.Thread(target=target, daemon=True)
   thread.start()
-  thread.join(timeout)
+  joinParts(thread, timeout, results)
 
   gotTimeout = False
 
@@ -1072,11 +1089,13 @@ def runScript(c, timeout, memoryLimit, runverbose, ownProcess=False):
     sys.stdout.flush()
 
   if isWin:
-    res_cmd = runCommand("%s testmodel.py --win %s --msysEnvironment=%s --libraries=\"%s\" %s --ompython_omhome=%s %s.conf.json > files/%s.cmdout 2>&1" % (pythonExecutablePopenWin, '--addmsl' if addmsl else "", msysEnvironment, librariespath, ("--docker %s --dockerExtraArgs '%s'" % (docker, " ".join(dockerExtraArgs))) if docker else "", ompython_omhome, c, c), prefix=c, timeout=timeout)
+    res_cmd = runCommand("%s testmodel.py --win %s --msysEnvironment=%s --libraries=\"%s\" %s --ompython_omhome=%s %s.conf.json > files/%s.cmdout 2>&1" % (pythonExecutablePopenWin, '--addmsl' if addmsl else "", msysEnvironment, librariespath, ("--docker %s --dockerExtraArgs '%s'" % (docker, " ".join(dockerExtraArgs))) if docker else "", ompython_omhome, c, c), prefix=c, timeout=timeout, results=j)
   else:
     # ownProcess: a heavy or exclusive model of an omjlbackend run is not sent to a worker that stays
     # between models: it gets the whole memory limit, and its own process ends with it.
-    res_cmd = runCommand("ulimit -v %d; %sOMLT_JOB=%s ./testmodel.py %s --libraries=%s %s --ompython_omhome=%s %s.conf.json > files/%s.cmdout 2>&1" % (memoryLimit, "OMJLBACKEND_WORKERS=0 " if ownProcess else "", c, '--addmsl' if addmsl else "", librariespath, ("--docker %s --dockerExtraArgs '%s'" % (docker, " ".join(dockerExtraArgs))) if docker else "", ompython_omhome, c, c), prefix=c, timeout=timeout)
+    # exec: a shell that waits for testmodel.py ends at once on SIGTERM, and the
+    # results were read before testmodel.py had written them.
+    res_cmd = runCommand("ulimit -v %d; %sexport OMLT_JOB=%s; exec ./testmodel.py %s --libraries=%s %s --ompython_omhome=%s %s.conf.json > files/%s.cmdout 2>&1" % (memoryLimit, "export OMJLBACKEND_WORKERS=0; " if ownProcess else "", c, '--addmsl' if addmsl else "", librariespath, ("--docker %s --dockerExtraArgs '%s'" % (docker, " ".join(dockerExtraArgs))) if docker else "", ompython_omhome, c, c), prefix=c, timeout=timeout, results=j)
     killLeftovers(c)
 
   if res_cmd != 0:
