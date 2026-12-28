@@ -23,6 +23,7 @@
   - [daeMode](https://libraries.openmodelica.org/branches/overview-dae.html):
     simulation with daeMode (compiler flag
     [--daeMode](https://openmodelica.org/doc/OpenModelicaUsersGuide/latest/omchelptext.html#omcflag-daemode))
+    and `--simCodeTarget=cranelift`
   - [C++](https://libraries.openmodelica.org/branches/overview-c++.html):
     simulation with C++ runtime
   - [FMI](https://libraries.openmodelica.org/branches/overview-fmi.html):
@@ -49,7 +50,7 @@
   - [Default settings](https://libraries.openmodelica.org/branches/history/master/):
     default omc settings, C runtime
   - [daeMode](https://libraries.openmodelica.org/branches/history/daemode/):
-    simulation with --daeMode
+    simulation with --daeMode and `--simCodeTarget=cranelift`
   - [C++](https://libraries.openmodelica.org/branches/history/cpp/):
     simulation with C++ runtime
   - [FMI](https://libraries.openmodelica.org/branches/history/master-fmi/):

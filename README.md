@@ -489,6 +489,8 @@ and nothing else.
 
 The Jenkins job lists it as a column of the default overview.html, after
 c-plus-rust. A pull request can also run with it as `pull_request_target`.
+The `newInst-newBackend`, `newInst-daeMode` and `solvers` jobs also use this
+target.
 
 ### C from the lowering of cranelift
 
@@ -618,9 +620,9 @@ an entry there (`simflags` is what is appended to the model's simulation flags,
 `branch` is the table it fills, a template over `{branch}` and `{name}` that
 defaults to `{name}`).
 
-In Jenkins the parameters keep their meaning: `master` asks for the model's own
-solver, `cvode`, `dassl`, `gbode` and `ida` for theirs. Ticking several runs one
-job that builds every model once and simulates it with each.
+In Jenkins, the `solvers` job builds every model once with
+`--simCodeTarget=cranelift` and simulates it with `cvode`, `dassl`, `gbode` and
+`ida`. The `master` job uses the model's own solver and the C target.
 
 ### Testing a pull request
 
