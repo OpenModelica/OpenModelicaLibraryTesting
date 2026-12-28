@@ -15,8 +15,8 @@ pipeline {
     booleanParam(name: 'fmi_v1_28', defaultValue: false, description: 'maintenance/v1.28 branch with FMI (ryzen-5950x-2). Every FMU is built once and simulated four ways: Model Exchange with OMSimulator filling v1.28-fmi and with FMPy filling v1.28-fmi-fmpy, Co-Simulation with OMSimulator and CVODE filling v1.28-fmi-cs-cvode.')
     booleanParam(name: 'fmi_master', defaultValue: false, description: 'master branch with FMI (ryzen-5950x-2). Every FMU is built once, serving FMI 2.0 and 3.0, and simulated five ways: FMI 2.0 Model Exchange with OMSimulator filling master-fmi and with FMPy filling master-fmi-fmpy, FMI 2.0 Co-Simulation with OMSimulator and CVODE filling master-fmi-cs-cvode, and FMI 3.0 Co-Simulation with FMPy and CVODE filling master-fmi3-cs-cvode.')
 
-    booleanParam(name: 'newInst_daeMode', defaultValue: false, description: 'master branch, --daeMode (ryzen-5950x-2)')
-    booleanParam(name: 'newInst_newBackend', defaultValue: false, description: 'master branch, --newBackend (ryzen-5950x-1)')
+    booleanParam(name: 'newInst_daeMode', defaultValue: false, description: 'master branch, --daeMode with --simCodeTarget=cranelift (ryzen-5950x-2)')
+    booleanParam(name: 'newInst_newBackend', defaultValue: false, description: 'master branch, --newBackend with --simCodeTarget=cranelift (ryzen-5950x-1)')
     booleanParam(name: 'newBackend_daeMode', defaultValue: false, description: 'master branch, --newBackend --daeMode (ryzen-5950x-2). This is an experimental job that does not run on a fixed schedule.')
 
     booleanParam(name: 'cpp_v1_27', defaultValue: false, description: 'maintenance/v1.27 branch, with --simCodeTarget=Cpp (ryzen-5950x-2).')
@@ -25,7 +25,7 @@ pipeline {
     booleanParam(name: 'report', defaultValue: false, description: 'Generate a report without running the tests')
 
     booleanParam(name: 'conversion_script', defaultValue: false, description: 'master branch with conversion script from MSL 3 to 4 (ryzen-5950x-1). This is an experimental job that does not run on a fixed schedule.')
-    booleanParam(name: 'solvers', defaultValue: false, description: 'master branch, simulated with -s cvode, -s dassl, -s gbode and -s ida (ryzen-9950x). This is an experimental job that does not run on a fixed schedule.')
+    booleanParam(name: 'solvers', defaultValue: false, description: 'master branch, with --simCodeTarget=cranelift, simulated with -s cvode, -s dassl, -s gbode and -s ida (ryzen-9950x). This is an experimental job that does not run on a fixed schedule.')
     booleanParam(name: 'dataReconciliation', defaultValue: false, description: 'master branch, the data reconciliation libraries of configs/dataReconciliation.json run with -reconcile (ryzen-5950x-1). Their reports are linked as (dr) and the job fills overview-dataReconciliation.html.')
     booleanParam(name: 'dataReconciliation_newBackend', defaultValue: false, description: 'master branch, the data reconciliation libraries run with -reconcile and --newBackend, configs/dataReconciliation-newBackend.json (ryzen-5950x-1). Fills dataReconciliation-newBackend, which overview-dataReconciliation.html compares with dataReconciliation.')
     booleanParam(name: 'generateSymbolicJacobian', defaultValue: false, description: 'master branch, with --generateSymbolicJacobian (ryzen-5950x-1). This is an experimental job that does not run on a fixed schedule.')
@@ -49,7 +49,7 @@ pipeline {
     string(name: 'BUILD_PRIORITY', defaultValue: '2', description: 'Queue priority, 1 (scheduled first) to 5 (last).')
     string(name: 'pull_request', defaultValue: '', description: 'Test an OpenModelica pull request rather than a branch: its number, e.g. 16354. omc is built from refs/pull/<N>/merge - the pull request as it would land - the results fill a pr-<N> table, and the report compares them against the newest run of pull_request_baseline. Left empty, nothing of this runs.')
     choice(name: 'pull_request_target', choices: ['wasm-jit', 'C', 'cranelift', 'C.new', 'llvm'], description: 'The --simCodeTarget a pull request is simulated with. wasm-jit is the cheaper run and is compared against the wasm-jit job; C against master. cranelift and llvm compile the model to native code with the C runtime, and C.new to C source from the same lowering; all three are compared against master too.')
-    choice(name: 'pull_request_solver', choices: ['default', 'gbode', 'cvode', 'dassl', 'ida'], description: 'The solver a pull request is simulated with: default is the one each model asks for, the others are the configs/solvers.json entries of that name. With the C, cranelift, C.new or llvm target, the baseline is then that solver\'s table, which the solvers job fills; nothing fills one for wasm-jit, so set pull_request_baseline yourself or compare against the default solver.')
+    choice(name: 'pull_request_solver', choices: ['default', 'gbode', 'cvode', 'dassl', 'ida'], description: 'The solver a pull request is simulated with: default is the one each model asks for, the others are the configs/solvers.json entries of that name. With the C, cranelift, C.new or llvm target, the baseline is then that solver\'s table, which the solvers job fills with --simCodeTarget=cranelift; nothing fills one for wasm-jit, so set pull_request_baseline yourself or compare against the default solver.')
     string(name: 'pull_request_simflags', defaultValue: '', description: 'Simulation flags appended to every model\'s, after those of pull_request_solver, e.g. -gbm=esdirk3 to run gbode with another method.')
     string(name: 'pull_request_baseline', defaultValue: '', description: 'The branch a pull request is compared against. Left empty, the one pull_request_target is tested by: wasm-jit for wasm-jit, master for C, cranelift, C.new and llvm, or for these with a pull_request_solver its own table. Its newest run has to come from pull_request_node, or the report compares the machines as much as the pull request.')
     choice(name: 'pull_request_verifier', choices: ['nightly', 'pull request'], description: 'The omc that test.py and testmodel.py run through OMPython, which lists the models and compares the results with the reference files (diffSimulationResults): the nightly of the testing image, as for every other run, or the omc built from the pull request, to test a change of the comparison itself.')
@@ -132,7 +132,7 @@ pipeline {
           expression { params.solvers }
         }
         steps {
-          runRegressiontest('master', 'master', '', '', false, '', '', false, false, 0, 'configs/conf.json', '', '.CI/testing', null,
+          runRegressiontest('master', 'master', 'setCommandLineOptions("--simCodeTarget=cranelift")', '', false, '', '', false, false, 0, 'configs/conf.json', '', '.CI/testing', null,
                             ['cvode', 'dassl', 'gbode', 'ida'])
         }
       }
@@ -221,7 +221,7 @@ pipeline {
           expression { params.newInst_newBackend }
         }
         steps {
-          runRegressiontest('master', 'newInst-newBackend', 'setCommandLineOptions("--newBackend")', '', false, '', '', false, false)
+          runRegressiontest('master', 'newInst-newBackend', 'setCommandLineOptions("--newBackend --simCodeTarget=cranelift")', '', false, '', '', false, false)
         }
       }
 
@@ -287,7 +287,7 @@ pipeline {
           expression { params.newInst_daeMode }
         }
         steps {
-          runRegressiontest('master', 'newInst-daeMode', 'setCommandLineOptions("--daeMode=true")', '', false, '', '', false, false)
+          runRegressiontest('master', 'newInst-daeMode', 'setCommandLineOptions("--daeMode=true --simCodeTarget=cranelift")', '', false, '', '', false, false)
         }
       }
       stage('newBackend-daeMode') {
