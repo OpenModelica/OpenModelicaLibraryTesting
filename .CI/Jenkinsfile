@@ -7,28 +7,29 @@ pipeline {
   parameters {
     booleanParam(name: 'OLDLIBS', defaultValue: false, description: 'Also test some outdated libraries')
 
-    booleanParam(name: 'v1_27', defaultValue: false, description: 'maintenance/v1.27 branch (ryzen-5950x-1)')
-    booleanParam(name: 'v1_28', defaultValue: false, description: 'maintenance/v1.28 branch (ryzen-5950x-1)')
+    booleanParam(name: 'v1_27', defaultValue: false, description: 'maintenance/v1.27 branch (ryzen-5950x)')
+    booleanParam(name: 'v1_28', defaultValue: false, description: 'maintenance/v1.28 branch (ryzen-5950x)')
+    booleanParam(name: 'v2_0', defaultValue: false, description: 'master branch (there is no maintenance/v2.0 yet), with --simCodeTarget=cranelift, filling v2.0 (ryzen-5950x, as v1_28, so the times of the two can be compared).')
     booleanParam(name: 'master', defaultValue: false, description: 'master branch, simulated with the solver each model asks for, filling master (ryzen-9950x).')
 
-    booleanParam(name: 'fmi_v1_27', defaultValue: false, description: 'maintenance/v1.27 branch with FMI (ryzen-5950x-2). Every FMU is built once and simulated four ways: Model Exchange with OMSimulator filling v1.27-fmi and with FMPy filling v1.27-fmi-fmpy, Co-Simulation with OMSimulator and CVODE filling v1.27-fmi-cs-cvode.')
-    booleanParam(name: 'fmi_v1_28', defaultValue: false, description: 'maintenance/v1.28 branch with FMI (ryzen-5950x-2). Every FMU is built once and simulated four ways: Model Exchange with OMSimulator filling v1.28-fmi and with FMPy filling v1.28-fmi-fmpy, Co-Simulation with OMSimulator and CVODE filling v1.28-fmi-cs-cvode.')
-    booleanParam(name: 'fmi_master', defaultValue: false, description: 'master branch with FMI (ryzen-5950x-2). Every FMU is built once, serving FMI 2.0 and 3.0, and simulated five ways: FMI 2.0 Model Exchange with OMSimulator filling master-fmi and with FMPy filling master-fmi-fmpy, FMI 2.0 Co-Simulation with OMSimulator and CVODE filling master-fmi-cs-cvode, and FMI 3.0 Co-Simulation with FMPy and CVODE filling master-fmi3-cs-cvode.')
+    booleanParam(name: 'fmi_v1_27', defaultValue: false, description: 'maintenance/v1.27 branch with FMI (ryzen-5950x). Every FMU is built once and simulated four ways: Model Exchange with OMSimulator filling v1.27-fmi and with FMPy filling v1.27-fmi-fmpy, Co-Simulation with OMSimulator and CVODE filling v1.27-fmi-cs-cvode.')
+    booleanParam(name: 'fmi_v1_28', defaultValue: false, description: 'maintenance/v1.28 branch with FMI (ryzen-5950x). Every FMU is built once and simulated four ways: Model Exchange with OMSimulator filling v1.28-fmi and with FMPy filling v1.28-fmi-fmpy, Co-Simulation with OMSimulator and CVODE filling v1.28-fmi-cs-cvode.')
+    booleanParam(name: 'fmi_master', defaultValue: false, description: 'master branch with FMI (ryzen-5950x). Every FMU is built once, serving FMI 2.0 and 3.0, and simulated five ways: FMI 2.0 Model Exchange with OMSimulator filling master-fmi and with FMPy filling master-fmi-fmpy, FMI 2.0 Co-Simulation with OMSimulator and CVODE filling master-fmi-cs-cvode, and FMI 3.0 Co-Simulation with FMPy and CVODE filling master-fmi3-cs-cvode.')
 
-    booleanParam(name: 'newInst_daeMode', defaultValue: false, description: 'master branch, --daeMode with --simCodeTarget=cranelift (ryzen-5950x-2)')
-    booleanParam(name: 'newInst_newBackend', defaultValue: false, description: 'master branch, --newBackend with --simCodeTarget=cranelift (ryzen-5950x-1)')
-    booleanParam(name: 'newBackend_daeMode', defaultValue: false, description: 'master branch, --newBackend --daeMode (ryzen-5950x-2). This is an experimental job that does not run on a fixed schedule.')
+    booleanParam(name: 'newInst_daeMode', defaultValue: false, description: 'master branch, --daeMode with --simCodeTarget=cranelift (ryzen-9950x)')
+    booleanParam(name: 'newInst_newBackend', defaultValue: false, description: 'master branch, --newBackend with --simCodeTarget=cranelift (ryzen-5950x)')
+    booleanParam(name: 'newBackend_daeMode', defaultValue: false, description: 'master branch, --newBackend --daeMode (ryzen-9950x). This is an experimental job that does not run on a fixed schedule.')
 
-    booleanParam(name: 'cpp_v1_27', defaultValue: false, description: 'maintenance/v1.27 branch, with --simCodeTarget=Cpp (ryzen-5950x-2).')
-    booleanParam(name: 'cpp_v1_28', defaultValue: false, description: 'maintenance/v1.28 branch, with --simCodeTarget=Cpp (ryzen-5950x-2).')
-    booleanParam(name: 'cpp', defaultValue: false, description: 'master branch, with --simCodeTarget=Cpp (ryzen-5950x-2).')
+    booleanParam(name: 'cpp_v1_27', defaultValue: false, description: 'maintenance/v1.27 branch, with --simCodeTarget=Cpp (ryzen-5950x).')
+    booleanParam(name: 'cpp_v1_28', defaultValue: false, description: 'maintenance/v1.28 branch, with --simCodeTarget=Cpp (ryzen-5950x).')
+    booleanParam(name: 'cpp', defaultValue: false, description: 'master branch, with --simCodeTarget=Cpp (ryzen-5950x).')
     booleanParam(name: 'report', defaultValue: false, description: 'Generate a report without running the tests')
 
-    booleanParam(name: 'conversion_script', defaultValue: false, description: 'master branch with conversion script from MSL 3 to 4 (ryzen-5950x-1). This is an experimental job that does not run on a fixed schedule.')
+    booleanParam(name: 'conversion_script', defaultValue: false, description: 'master branch with conversion script from MSL 3 to 4 (ryzen-5950x). This is an experimental job that does not run on a fixed schedule.')
     booleanParam(name: 'solvers', defaultValue: false, description: 'master branch, with --simCodeTarget=cranelift, simulated with -s cvode, -s dassl, -s gbode and -s ida (ryzen-9950x). This is an experimental job that does not run on a fixed schedule.')
-    booleanParam(name: 'dataReconciliation', defaultValue: false, description: 'master branch, the data reconciliation libraries of configs/dataReconciliation.json run with -reconcile (ryzen-5950x-1). Their reports are linked as (dr) and the job fills overview-dataReconciliation.html.')
-    booleanParam(name: 'dataReconciliation_newBackend', defaultValue: false, description: 'master branch, the data reconciliation libraries run with -reconcile and --newBackend, configs/dataReconciliation-newBackend.json (ryzen-5950x-1). Fills dataReconciliation-newBackend, which overview-dataReconciliation.html compares with dataReconciliation.')
-    booleanParam(name: 'generateSymbolicJacobian', defaultValue: false, description: 'master branch, with --generateSymbolicJacobian (ryzen-5950x-1). This is an experimental job that does not run on a fixed schedule.')
+    booleanParam(name: 'dataReconciliation', defaultValue: false, description: 'master branch, the data reconciliation libraries of configs/dataReconciliation.json run with -reconcile (ryzen-5950x). Their reports are linked as (dr) and the job fills overview-dataReconciliation.html.')
+    booleanParam(name: 'dataReconciliation_newBackend', defaultValue: false, description: 'master branch, the data reconciliation libraries run with -reconcile and --newBackend, configs/dataReconciliation-newBackend.json (ryzen-5950x). Fills dataReconciliation-newBackend, which overview-dataReconciliation.html compares with dataReconciliation.')
+    booleanParam(name: 'generateSymbolicJacobian', defaultValue: false, description: 'master branch, with --generateSymbolicJacobian (ryzen-5950x). This is an experimental job that does not run on a fixed schedule.')
     booleanParam(name: 'wasm_jit', defaultValue: false, description: 'master branch, with --simCodeTarget=wasm-jit (ryzen-9950x). Every model is translated and simulated the way simulate() does, filling wasm-jit. This is an experimental job that does not run on a fixed schedule.')
     booleanParam(name: 'wasm_web', defaultValue: false, description: 'master branch, with --simCodeTarget=wasm-jit (ryzen-9950x), simulated the way the web omc does: the driver and the linear and nonlinear solvers in wasm, the in-wasm libm, and external "C" only from prebuilt wasm libraries. Fills wasm-web. This is an experimental job that does not run on a fixed schedule.')
     booleanParam(name: 'wasm_fmu', defaultValue: false, description: 'master branch, with --simCodeTarget=wasm-jit (ryzen-9950x). Every model is exported once as an unzipped wasm FMU and simulated through both of its FMI 3.0 interfaces, filling wasm-jit-me (Model Exchange) and wasm-jit-cs (Co-Simulation). This is an experimental job that does not run on a fixed schedule.')
@@ -55,7 +56,7 @@ pipeline {
     choice(name: 'pull_request_verifier', choices: ['nightly', 'pull request'], description: 'The omc that test.py and testmodel.py run through OMPython, which lists the models and compares the results with the reference files (diffSimulationResults): the nightly of the testing image, as for every other run, or the omc built from the pull request, to test a change of the comparison itself.')
     choice(name: 'pull_request_tube', choices: ['default', 'rectangle', 'ellipse', 'ellipse2014'], description: 'The tube diffSimulationResults compares a pull request\'s results with: default is the reference_tube of each library, the others override it.')
     string(name: 'pull_request_config', defaultValue: 'configs/conf.json', description: 'What a pull request run tests. A full run takes days, so a smaller configuration file is often the better question to ask.')
-    choice(name: 'pull_request_node', choices: ['ryzen-9950x', 'ryzen-5950x-1', 'ryzen-5950x-2-1', 'r7945-1'], description: 'The machine a pull request runs on. The default is the one that produces the master and wasm-jit runs it is compared against.')
+    choice(name: 'pull_request_node', choices: ['ryzen-9950x', 'ryzen-5950x', 'r7945-1'], description: 'The machine a pull request runs on. The default is the one that produces the master and wasm-jit runs it is compared against.')
     booleanParam(name: 'pull_request_comment', defaultValue: false, description: 'Post the summary of a pull request run as a comment on the pull request, replacing the one an earlier run posted. Needs an OpenModelica-Hudson credential; without it the report is still written and published, only not commented.')
     booleanParam(name: 'drop_stale_pull_request_tables', defaultValue: false, description: 'Drop the pr-<N> tables of pull requests that have been merged or closed, and of those tested more than 60 days ago. The reports published for them are not touched.')
   }
@@ -71,7 +72,7 @@ pipeline {
       stage('v1.27') {
         agent {
           node {
-            label 'ryzen-5950x-1'
+            label 'ryzen-5950x'
             customWorkspace 'ws/OpenModelicaLibraryTestingWork'
           }
         }
@@ -88,7 +89,7 @@ pipeline {
       stage('v1.28') {
         agent {
           node {
-            label 'ryzen-5950x-1'
+            label 'ryzen-5950x'
             customWorkspace 'ws/OpenModelicaLibraryTestingWork'
           }
         }
@@ -99,6 +100,23 @@ pipeline {
         }
         steps {
           runRegressiontest('maintenance/v1.28', 'v1.28', '', '', false, '', '', false, false)
+        }
+      }
+
+      stage('v2.0') {
+        agent {
+          node {
+            label 'ryzen-5950x'
+            customWorkspace 'ws/OpenModelicaLibraryTestingWork'
+          }
+        }
+        options { skipDefaultCheckout() }
+        when {
+          beforeAgent true
+          expression { params.v2_0 }
+        }
+        steps {
+          runRegressiontest('master', 'v2.0', 'setCommandLineOptions("--simCodeTarget=cranelift")', '', false, '', '', false, false)
         }
       }
 
@@ -140,7 +158,7 @@ pipeline {
       stage('conversion script') {
         agent {
           node {
-            label 'ryzen-5950x-1'
+            label 'ryzen-5950x'
             customWorkspace 'ws/OpenModelicaLibraryTestingWork'
           }
         }
@@ -211,7 +229,7 @@ pipeline {
       stage('newInst-newBackend') {
         agent {
           node {
-            label 'ryzen-5950x-1'
+            label 'ryzen-5950x'
             customWorkspace 'ws/OpenModelicaLibraryTestingWork'
           }
         }
@@ -228,7 +246,7 @@ pipeline {
       stage('v1.27 FMI') {
         agent {
           node {
-            label 'ryzen-5950x-2-1'
+            label 'ryzen-5950x'
             customWorkspace 'ws/OpenModelicaLibraryTestingWork'
           }
         }
@@ -244,7 +262,7 @@ pipeline {
       stage('v1.28 FMI') {
         agent {
           node {
-            label 'ryzen-5950x-2-1'
+            label 'ryzen-5950x'
             customWorkspace 'ws/OpenModelicaLibraryTestingWork'
           }
         }
@@ -260,7 +278,7 @@ pipeline {
       stage('master FMI') {
         agent {
           node {
-            label 'ryzen-5950x-2-1'
+            label 'ryzen-5950x'
             customWorkspace 'ws/OpenModelicaLibraryTestingWork'
           }
         }
@@ -277,7 +295,7 @@ pipeline {
       stage('newInst-daeMode') {
         agent {
           node {
-            label 'ryzen-5950x-2-1'
+            label 'ryzen-9950x'
             customWorkspace 'ws/OpenModelicaLibraryTestingWork'
           }
         }
@@ -293,7 +311,7 @@ pipeline {
       stage('newBackend-daeMode') {
         agent {
           node {
-            label 'ryzen-5950x-2-1'
+            label 'ryzen-9950x'
             customWorkspace 'ws/OpenModelicaLibraryTestingWork'
           }
         }
@@ -474,7 +492,7 @@ pipeline {
       stage('generateSymbolicJacobian') {
         agent {
           node {
-            label 'ryzen-5950x-1'
+            label 'ryzen-5950x'
             customWorkspace 'ws/OpenModelicaLibraryTestingWork'
           }
         }
@@ -490,7 +508,7 @@ pipeline {
       stage('dataReconciliation') {
         agent {
           node {
-            label 'ryzen-5950x-1'
+            label 'ryzen-5950x'
             customWorkspace 'ws/OpenModelicaLibraryTestingWork'
           }
         }
@@ -506,7 +524,7 @@ pipeline {
       stage('dataReconciliation-newBackend') {
         agent {
           node {
-            label 'ryzen-5950x-1'
+            label 'ryzen-5950x'
             customWorkspace 'ws/OpenModelicaLibraryTestingWork'
           }
         }
@@ -571,7 +589,7 @@ pipeline {
       stage('C++ v1.27') {
         agent {
           node {
-            label 'ryzen-5950x-2-1'
+            label 'ryzen-5950x'
             customWorkspace 'ws/OpenModelicaLibraryTestingWork'
           }
         }
@@ -588,7 +606,7 @@ pipeline {
       stage('C++ v1.28') {
         agent {
           node {
-            label 'ryzen-5950x-2-1'
+            label 'ryzen-5950x'
             customWorkspace 'ws/OpenModelicaLibraryTestingWork'
           }
         }
@@ -605,7 +623,7 @@ pipeline {
       stage('C++') {
         agent {
           node {
-            label 'ryzen-5950x-2-1'
+            label 'ryzen-5950x'
             customWorkspace 'ws/OpenModelicaLibraryTestingWork'
           }
         }
@@ -633,7 +651,7 @@ pipeline {
         expression { reportRequested() }
       }
       environment {
-        GITBRANCHES = 'maintenance/v1.20 maintenance/v1.21 maintenance/v1.22 maintenance/v1.23 maintenance/v1.24 maintenance/v1.25 maintenance/v1.26 maintenance/v1.27 maintenance/v1.28 master newInst-newBackend'
+        GITBRANCHES = 'maintenance/v1.20 maintenance/v1.21 maintenance/v1.22 maintenance/v1.23 maintenance/v1.24 maintenance/v1.25 maintenance/v1.26 maintenance/v1.27 maintenance/v1.28 v2.0 master newInst-newBackend'
         GITBRANCHES_FMI = 'maintenance/v1.20-fmi maintenance/v1.21-fmi maintenance/v1.22-fmi maintenance/v1.23-fmi maintenance/v1.24-fmi maintenance/v1.25-fmi maintenance/v1.26-fmi maintenance/v1.27-fmi maintenance/v1.28-fmi maintenance/v1.22-fmi-fmpy maintenance/v1.23-fmi-fmpy maintenance/v1.24-fmi-fmpy maintenance/v1.25-fmi-fmpy maintenance/v1.26-fmi-fmpy maintenance/v1.27-fmi-fmpy maintenance/v1.28-fmi-fmpy master-fmi master-fmi-fmpy maintenance/v1.26-fmi-cs-cvode maintenance/v1.27-fmi-cs-cvode maintenance/v1.28-fmi-cs-cvode master-fmi-cs-cvode master-fmi3-cs-cvode'
         GITBRANCHES_DAE = 'newInst-daeMode'
         GITBRANCHES_NEWBACKEND_DAE = 'newBackend-daeMode'
@@ -772,7 +790,7 @@ pipeline {
   * definition says the default is.
   */
 def reportRequested() {
-  for (name in ['v1_25', 'v1_27', 'v1_28', 'master', 'conversion_script', 'report', 'newInst_newBackend', 'generateSymbolicJacobian', 'dataReconciliation', 'dataReconciliation_newBackend', 'heavy_tests', 'heavy_tests_wasm', 'heavy_tests_llvm', 'fmi_v1_25', 'fmi_v1_27', 'fmi_v1_28', 'fmi_master', 'newInst_daeMode', 'newBackend_daeMode', 'cpp', 'solvers', 'wasm_jit', 'wasm_fmu', 'wasm_web', 'c_plus_rust', 'cranelift', 'c_new', 'llvm', 'targets', 'omjlbackend']) {
+  for (name in ['v1_25', 'v1_27', 'v1_28', 'v2_0', 'master', 'conversion_script', 'report', 'newInst_newBackend', 'generateSymbolicJacobian', 'dataReconciliation', 'dataReconciliation_newBackend', 'heavy_tests', 'heavy_tests_wasm', 'heavy_tests_llvm', 'fmi_v1_25', 'fmi_v1_27', 'fmi_v1_28', 'fmi_master', 'newInst_daeMode', 'newBackend_daeMode', 'cpp', 'solvers', 'wasm_jit', 'wasm_fmu', 'wasm_web', 'c_plus_rust', 'cranelift', 'c_new', 'llvm', 'targets', 'omjlbackend']) {
     if (params[name]) {
       return true
     }
