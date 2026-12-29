@@ -27,7 +27,8 @@
   - [C++](https://libraries.openmodelica.org/branches/overview-c++.html):
     simulation with C++ runtime
   - [FMI](https://libraries.openmodelica.org/branches/overview-fmi.html):
-    simulation with FMI and C runtime
+    simulation with FMI and C runtime. The FMUs of master are built with
+    `--simCodeTarget=cranelift`
   - [FMI C++](https://libraries.openmodelica.org/branches/overview-c++.html):
     simulation with FMI and C++ runtime
   - [wasm-jit](https://libraries.openmodelica.org/branches/overview-wasm-jit.html):
@@ -54,7 +55,7 @@
   - [C++](https://libraries.openmodelica.org/branches/history/cpp/):
     simulation with C++ runtime
   - [FMI](https://libraries.openmodelica.org/branches/history/master-fmi/):
-    simulation with FMI, C runtime
+    simulation with FMI, C runtime and `--simCodeTarget=cranelift`
 
 ## How to read the test reports
 

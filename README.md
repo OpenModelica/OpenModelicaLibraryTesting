@@ -359,7 +359,7 @@ OMSimulator cannot run these FMUs as FMI 3.0 yet
 
 In Jenkins, `fmi_v1_27`, `fmi_v1_28` and `fmi_master` each run
 this job for their branch, with all four FMI 2.0 simulators; `fmi_master` also
-runs `fmpy-fmi3-cs-cvode`.
+runs `fmpy-fmi3-cs-cvode`, and builds its FMUs with `--simCodeTarget=cranelift`.
 
 ### Adding an FMI simulator
 
@@ -489,8 +489,8 @@ and nothing else.
 
 The Jenkins job lists it as a column of the default overview.html, after
 c-plus-rust. A pull request can also run with it as `pull_request_target`.
-The `newInst-newBackend`, `newInst-daeMode` and `solvers` jobs also use this
-target.
+The `newInst-newBackend`, `newInst-daeMode`, `solvers` and `fmi_master` jobs also
+use this target.
 
 ### C from the lowering of cranelift
 
