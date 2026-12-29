@@ -15,7 +15,7 @@ For each test entry, there are several fields:
   `OPENMODELICA_H_` is defined. The C target includes `openmodelica.h` and `ModelicaUtilities.h` first, but
   `--simCodeTarget=cranelift`, `C.new` and `llvm` compile the Include code alone. If such a build then fails with undeclared
   functions, the model is built again with `MODELICAUSERCFLAGS="-DOPENMODELICA_H_ -include ModelicaUtilities.h"`
-  and marked invalid
+  (an FMU with these flags in `setCFlags`) and marked invalid
 
 There are many other fields to manage reference results, that can be either stored locally on the server, or fetched from a remote GIT repository,
 and for providing extra flags and settings to OMC when running the tests. Please refer to [conf.json](configs/conf.json) for more examples, and to

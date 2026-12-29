@@ -14,7 +14,7 @@ pipeline {
 
     booleanParam(name: 'fmi_v1_27', defaultValue: false, description: 'maintenance/v1.27 branch with FMI (ryzen-5950x). Every FMU is built once and simulated four ways: Model Exchange with OMSimulator filling v1.27-fmi and with FMPy filling v1.27-fmi-fmpy, Co-Simulation with OMSimulator and CVODE filling v1.27-fmi-cs-cvode.')
     booleanParam(name: 'fmi_v1_28', defaultValue: false, description: 'maintenance/v1.28 branch with FMI (ryzen-5950x). Every FMU is built once and simulated four ways: Model Exchange with OMSimulator filling v1.28-fmi and with FMPy filling v1.28-fmi-fmpy, Co-Simulation with OMSimulator and CVODE filling v1.28-fmi-cs-cvode.')
-    booleanParam(name: 'fmi_master', defaultValue: false, description: 'master branch with FMI (ryzen-5950x). Every FMU is built once, serving FMI 2.0 and 3.0, and simulated five ways: FMI 2.0 Model Exchange with OMSimulator filling master-fmi and with FMPy filling master-fmi-fmpy, FMI 2.0 Co-Simulation with OMSimulator and CVODE filling master-fmi-cs-cvode, and FMI 3.0 Co-Simulation with FMPy and CVODE filling master-fmi3-cs-cvode.')
+    booleanParam(name: 'fmi_master', defaultValue: false, description: 'master branch with FMI and --simCodeTarget=cranelift (ryzen-5950x). Every FMU is built once, serving FMI 2.0 and 3.0, and simulated five ways: FMI 2.0 Model Exchange with OMSimulator filling master-fmi and with FMPy filling master-fmi-fmpy, FMI 2.0 Co-Simulation with OMSimulator and CVODE filling master-fmi-cs-cvode, and FMI 3.0 Co-Simulation with FMPy and CVODE filling master-fmi3-cs-cvode.')
 
     booleanParam(name: 'newInst_daeMode', defaultValue: false, description: 'master branch, --daeMode with --simCodeTarget=cranelift (ryzen-9950x)')
     booleanParam(name: 'newInst_newBackend', defaultValue: false, description: 'master branch, --newBackend with --simCodeTarget=cranelift (ryzen-5950x)')
@@ -288,7 +288,7 @@ pipeline {
           expression { params.fmi_master }
         }
         steps {
-          runRegressiontest('master', 'master-fmi', '', 'origin/master', false, '', '', false, false, 0, 'configs/conf.json', '', '.CI/testing', fmiSimulators(true))
+          runRegressiontest('master', 'master-fmi', 'setCommandLineOptions("--simCodeTarget=cranelift")', 'origin/master', false, '', '', false, false, 0, 'configs/conf.json', '', '.CI/testing', fmiSimulators(true))
         }
       }
 

@@ -389,6 +389,8 @@ def noteNonStandard(messages):
   found = set(execstat["nonstandard"]) | set(shared.nonStandardRe.findall(messages or ""))
   execstat["nonstandard"] = sorted(found)
 
+omcMessages = [] # what omc reported for the last sendExpressionTimeout
+
 def sendExpressionTimeout(omc, cmd, timeout):
   with open(errFile, 'a+') as fp:
     fp.write("%s [Timeout %s]\n" % (cmd, timeout))
@@ -397,6 +399,7 @@ def sendExpressionTimeout(omc, cmd, timeout):
       ignore = omc.sendExpression("alarm(%s)" % timeout)
       res[0] = omc.sendExpression(cmd)
       messages = omc.sendExpression('OpenModelica.Scripting.getErrorString()', parsed = False)
+      omcMessages[:] = [messages]
       noteNonStandard(messages)
       with open(errFile, 'a+') as fp:
         fp.write(messages)
@@ -583,7 +586,7 @@ useSimulate = isWasmJit and conf.get("noBuildModel") and not conf.get("fmi") and
 # --coldhot: simulate again in the same session, where the module is already
 # compiled, and report that run instead
 useColdHot = isWasmJit and conf.get("coldHot") and not conf.get("fmi") and not useWasmFmu
-if conf["simCodeTarget"] in ("cranelift","C.new","llvm","llvm-O3","wasm-jit") and conf.get("fmi"):
+if isWasmJit and conf.get("fmi"):
   with open(errFile, 'a+') as fp:
     fp.write("FMI export is not supported for simCodeTarget=%s" % conf["simCodeTarget"])
   writeResultAndExit(0)
@@ -1012,6 +1015,32 @@ if not isOMJLBackend and any("--warnNonStandardModelica" in str(c) for c in conf
     if keptFlags:
       sendExpressionOldOrNew('setCommandLineOptions("%s")' % " ".join(keptFlags))
 
+undeclaredRe = re.compile(r"error: (?:call to undeclared function|use of undeclared identifier|implicit declaration of function|'\w+' undeclared)")
+includeWorkaround = "-DOPENMODELICA_H_ -include ModelicaUtilities.h"
+
+def undeclaredInInclude(output, prefix, target):
+  """The compiler errors of a build that failed because the Include code declares
+  its functions only when OPENMODELICA_H_ is defined. The C target includes
+  openmodelica.h and ModelicaUtilities.h before the Include code; cranelift,
+  C.new and llvm compile it alone."""
+  if not conf.get("includeNeedsOpenModelicaH") or target not in ("cranelift","C.new","llvm","llvm-O3"):
+    return []
+  source = "%s_includes.c" % prefix
+  try:
+    with open(source, errors="replace") as fp:
+      if "OPENMODELICA_H_" not in fp.read():
+        return []
+  except OSError:
+    # buildModelFMU deletes it.
+    pass
+  return [l for l in output.splitlines() if l.startswith(source + ":") and undeclaredRe.search(l)]
+
+def noteIncludeWorkaround(errors, workaround):
+  execstat["workarounds"].append(workaround)
+  with open(errFile, 'a+') as fp:
+    fp.write("The Include code declares these functions only if OPENMODELICA_H_ is defined:\n%s\n" % "\n".join(errors))
+    fp.write("Workaround: building again with %s. The model is marked invalid.\n" % workaround)
+
 start=monotonic()
 timeout = conf["ulimitOmc"]
 # If the command has to be killed there is no way to tell which phase it was in,
@@ -1053,6 +1082,14 @@ with open(errFile, 'a+') as fp:
 try:
   phaseStarts(timedPhase)
   res=runOMJLBackend(timeout) if isOMJLBackend else sendExpressionTimeout(omc, cmd, timeout)
+  if conf.get("fmi") and not res:
+    errors = undeclaredInInclude("".join(omcMessages), conf["fileName"].replace(".","_"), conf["simCodeTarget"])
+    if errors:
+      # A cranelift FMU is not built with MODELICAUSERCFLAGS.
+      noteIncludeWorkaround(errors, 'setCFlags(getCFlags() + " %s")' % includeWorkaround)
+      omc.sendExpression('setCFlags(getCFlags() + " %s")' % includeWorkaround, parsed = False)
+      start=monotonic()
+      res=sendExpressionTimeout(omc, cmd, timeout)
   phaseEnded()
 except TimeoutError as e:
   execstat[timedPhase]=monotonic()-start
@@ -1150,22 +1187,6 @@ with open(errFile, 'a+') as fp:
 if execstat["phase"] < (3 if targetNames else 4):
   writeResultAndExit(0)
 
-undeclaredRe = re.compile(r"error: (?:call to undeclared function|use of undeclared identifier|implicit declaration of function|'\w+' undeclared)")
-
-def undeclaredInInclude(output, prefix):
-  """The compiler errors of a build that failed because the Include code declares
-  its functions only when OPENMODELICA_H_ is defined. The C target includes
-  openmodelica.h and ModelicaUtilities.h before the Include code; cranelift,
-  C.new and llvm compile it alone."""
-  source = "%s_includes.c" % prefix
-  try:
-    with open(source, errors="replace") as fp:
-      if "OPENMODELICA_H_" not in fp.read():
-        return []
-  except OSError:
-    return []
-  return [l for l in output.splitlines() if l.startswith(source + ":") and undeclaredRe.search(l)]
-
 def make(prefix=None, target=None):
   prefix = prefix or conf["fileName"]
   target = target or conf["simCodeTarget"]
@@ -1173,14 +1194,11 @@ def make(prefix=None, target=None):
   try:
     return checkOutputTimeout(cmd, conf["ulimitOmc"], conf)
   except TimeoutError as e:
-    errors = undeclaredInInclude(str(e), prefix) if conf.get("includeNeedsOpenModelicaH") and target in ("cranelift","C.new","llvm","llvm-O3") else []
+    errors = undeclaredInInclude(str(e), prefix, target)
     if not errors:
       raise
-  workaround = 'MODELICAUSERCFLAGS="-DOPENMODELICA_H_ -include ModelicaUtilities.h"'
-  execstat["workarounds"].append(workaround)
-  with open(errFile, 'a+') as fp:
-    fp.write("The Include code declares these functions only if OPENMODELICA_H_ is defined:\n%s\n" % "\n".join(errors))
-    fp.write("Workaround: building again with %s. The model is marked invalid.\n" % workaround)
+  workaround = 'MODELICAUSERCFLAGS="%s"' % includeWorkaround
+  noteIncludeWorkaround(errors, workaround)
   return checkOutputTimeout("%s %s" % (cmd, workaround), conf["ulimitOmc"], conf)
 
 start=monotonic()
