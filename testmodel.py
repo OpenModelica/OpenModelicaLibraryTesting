@@ -717,6 +717,9 @@ def loadModels(omc, conf):
   if sorted(conf["loadFiles"]) != loadedFiles:
     print("Loaded the wrong files. Expected:\n%s\nActual:\n%s" % ("\n".join(sorted(conf["loadFiles"])), "\n".join(loadedFiles)))
     sys.exit(1)
+  # loadFile of MSL 3.2.x selects standard 3.2
+  if not any("--std=" in str(c) for c in conf["customCommands"]):
+    omc.sendExpression('setCommandLineOptions("--std=latest")', parsed = False)
 newOMLoaded = False
 def loadLibraryInNewOM():
   global newOMLoaded

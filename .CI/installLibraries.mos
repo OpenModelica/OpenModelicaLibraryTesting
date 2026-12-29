@@ -95,6 +95,7 @@ for l in {
   {"NeuralNetwork", "main"},
   {"OpenHPL", ""},
   {"ObjectStab", "master"},
+  {"ObsoleteModelica4", "4.1.0"}, // ClaRa 1.8.1 (TransiEnt) uses it without a uses annotation
   {"OMLET", "main"},
   {"OpenHydraulics", "main"},
   {"OpenIMDML", "main"},
