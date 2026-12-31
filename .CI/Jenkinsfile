@@ -52,6 +52,7 @@ pipeline {
     choice(name: 'pull_request_target', choices: ['wasm-jit', 'C', 'cranelift', 'C.new', 'llvm'], description: 'The --simCodeTarget a pull request is simulated with. wasm-jit is the cheaper run and is compared against the wasm-jit job; C against master. cranelift and llvm compile the model to native code with the C runtime, and C.new to C source from the same lowering; all three are compared against master too.')
     choice(name: 'pull_request_solver', choices: ['default', 'gbode', 'cvode', 'dassl', 'ida'], description: 'The solver a pull request is simulated with: default is the one each model asks for, the others are the configs/solvers.json entries of that name. With the C, cranelift, C.new or llvm target, the baseline is then that solver\'s table, which the solvers job fills with --simCodeTarget=cranelift; nothing fills one for wasm-jit, so set pull_request_baseline yourself or compare against the default solver.')
     string(name: 'pull_request_simflags', defaultValue: '', description: 'Simulation flags appended to every model\'s, after those of pull_request_solver, e.g. -gbm=esdirk3 to run gbode with another method.')
+    string(name: 'pull_request_omcflags', defaultValue: '', description: 'omc command line options for every model, e.g. -d=evaluateAllParameters. The report does not mention them, and the baseline does not have them.')
     string(name: 'pull_request_baseline', defaultValue: '', description: 'The branch a pull request is compared against. Left empty, the one pull_request_target is tested by: wasm-jit for wasm-jit, master for C, cranelift, C.new and llvm, or for these with a pull_request_solver its own table. Its newest run has to come from pull_request_node, or the report compares the machines as much as the pull request.')
     choice(name: 'pull_request_verifier', choices: ['nightly', 'pull request'], description: 'The omc that test.py and testmodel.py run through OMPython, which lists the models and compares the results with the reference files (diffSimulationResults): the nightly of the testing image, as for every other run, or the omc built from the pull request, to test a change of the comparison itself.')
     choice(name: 'pull_request_tube', choices: ['default', 'rectangle', 'ellipse', 'ellipse2014'], description: 'The tube diffSimulationResults compares a pull request\'s results with: default is the reference_tube of each library, the others override it.')
@@ -192,6 +193,9 @@ pipeline {
             if (pullRequestSimflags().contains("'")) {
               error "pull_request_simflags cannot contain a single quote; got '${pullRequestSimflags()}'"
             }
+            if (pullRequestOmcflags().contains("'") || pullRequestOmcflags().contains('"')) {
+              error "pull_request_omcflags cannot contain quotes; got '${pullRequestOmcflags()}'"
+            }
           }
           // Before the clone, the reset and the build: a number that is not a
           // pull request costs minutes to find out about otherwise. Issues and
@@ -215,12 +219,13 @@ pipeline {
             if ((params.pull_request_tube ?: 'default') != 'default') {
               testFlags += " --reference_tube=${params.pull_request_tube}"
             }
+            def omcFlags = pullRequestOmcflags() ? ["setCommandLineOptions(\"${pullRequestOmcflags()}\")"] : []
             if (pullRequestTarget() == 'C') {
-              runRegressiontest("pr/${pullRequest()}", "pr/${pullRequest()}", '', '', false, pullRequestSimflags(), testFlags, false, false, 0, config)
+              runRegressiontest("pr/${pullRequest()}", "pr/${pullRequest()}", omcFlags, '', false, pullRequestSimflags(), testFlags, false, false, 0, config)
             } else if (['cranelift', 'C.new', 'llvm'].contains(pullRequestTarget())) {
-              runRegressiontest("pr/${pullRequest()}", "pr/${pullRequest()}", "setCommandLineOptions(\"--simCodeTarget=${pullRequestTarget()}\")", '', false, pullRequestSimflags(), testFlags, false, false, 0, config)
+              runRegressiontest("pr/${pullRequest()}", "pr/${pullRequest()}", ["setCommandLineOptions(\"--simCodeTarget=${pullRequestTarget()}\")"] + omcFlags, '', false, pullRequestSimflags(), testFlags, false, false, 0, config)
             } else {
-              runRegressiontest("pr/${pullRequest()}", "pr/${pullRequest()}", 'setCommandLineOptions("--simCodeTarget=wasm-jit")', '', false, pullRequestSimflags(), "--nobuildmodel ${testFlags}", false, false, 0, config)
+              runRegressiontest("pr/${pullRequest()}", "pr/${pullRequest()}", ['setCommandLineOptions("--simCodeTarget=wasm-jit")'] + omcFlags, '', false, pullRequestSimflags(), "--nobuildmodel ${testFlags}", false, false, 0, config)
             }
           }
         }
@@ -908,6 +913,10 @@ def pullRequestSolver() {
 
 def pullRequestSimflags() {
   return (params.pull_request_simflags ?: '').trim()
+}
+
+def pullRequestOmcflags() {
+  return (params.pull_request_omcflags ?: '').trim()
 }
 
 def pullRequestBaseline() {

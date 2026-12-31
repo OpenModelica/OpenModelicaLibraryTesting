@@ -636,7 +636,8 @@ start the job; `pull_request_target` says which `--simCodeTarget` it is
 simulated with (`wasm-jit` by default, which is the cheaper run), and
 `pull_request_baseline`, `pull_request_config` and `pull_request_node` what it
 is compared against, what it tests and where. The baseline defaults to the job
-testing that target.
+testing that target. `pull_request_omcflags` and `pull_request_simflags` add
+options for omc and for the simulation, for example `-d=evaluateAllParameters`.
 None of the branch jobs run unless their own parameter is ticked as well.
 
 By hand it is two steps. The compiler is built from the merge ref - the pull
