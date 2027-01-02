@@ -529,6 +529,7 @@
     "libraryVersionNameForTests":"",
     "ulimitOmc":300,
     "ulimitExeModels":{
+      "ScalableTestSuite.Electrical.BreakerCircuits.ScaledExperiments.BreakerNetworkDelayed_N_1280_M_10":300,
       "ScalableTestSuite.Electrical.DistributionSystemAC.ScaledExperiments.DistributionSystemLinearIndividual_N_56_M_56":390,
       "ScalableTestSuite.Electrical.DistributionSystemAC.ScaledExperiments.DistributionSystemLinear_N_56_M_56":390,
       "ScalableTestSuite.Thermal.Advection.ScaledExperiments.SteamPipe_N_1280":330,

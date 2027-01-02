@@ -281,6 +281,16 @@ the database has never heard of, are reported rather than guessed at. Run it
 after a machine is replaced, after a change that moves the timings, or when the
 reports start showing models killed by the timeout.
 
+### Heavy models
+
+[configs/heavy-models.json](./configs/heavy-models.json) names the models that
+need gigabytes of memory, for every configuration. At most `--heavyjobs` of them
+run at the same time: by default one for each 32 GB of RAM, thus 2 on a machine
+with 64 GB and 4 with 128 GB. Each may use 16 GB of virtual memory, or the
+`ulimitMemory` of its library if that is more. The other models get 8 GB when the
+library sets no `ulimitMemory`. [heavy-models.py](./heavy-models.py) proposes the
+list from the measured memory.
+
 ### Testing FMI with several simulators
 
 Building an FMU costs far more than simulating it: on the twelve models of

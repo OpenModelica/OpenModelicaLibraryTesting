@@ -16,7 +16,7 @@ from subprocess import call
 from monotonic import monotonic
 from omcommon import friendlyStr, multiple_replace
 from natsort import natsorted
-from shared import readConfig, getReferenceFileName, simulationAcceptsFlag, isFMPy, isHeavyModel, isExclusiveModel, modelUlimitExe, simulationFlags, alarmGrace
+from shared import readConfig, getReferenceFileName, simulationAcceptsFlag, isFMPy, isHeavyModel, isExclusiveModel, modelUlimitExe, modelUlimitMemory, simulationFlags, alarmGrace
 from platform import processor
 import shared, resultsdb, testservices
 
@@ -47,7 +47,7 @@ parser.add_argument('--julia', default='julia', help="The Julia executable --omj
 parser.add_argument('--omjlbackend-workers', dest='omjlbackendWorkers', type=int, default=0, help="With --omjlbackend: run the models in this many Julia processes that stay between models (omjlbackend/worker.jl) instead of a process per model. A process serves one set of libraries; it ends, and the next model starts a new one, when its resident memory passes 3000 MB (OMJLBACKEND_WORKER_RSS_MB). Heavy and exclusive models, and models that find no process for their libraries, run in a process of their own. 0: a process per model.")
 parser.add_argument('--solverflags', default='', help="Simulate every model with the simflags of this configs/solvers.json entry, followed by --extrasimflags so that those can override them. Unlike --solver the results stay in --branch, and it works for every simCodeTarget, wasm-jit included.")
 parser.add_argument('--ulimitvmem', help="Virtual memory limit (in kB) (linux only)", type=int, default=8*1024*1024)
-parser.add_argument('--heavyjobs', help="How many of the models listed in --heavymodels may run at the same time. They are the handful that need gigabytes each, and running sixteen of them together is what takes the machine out of memory.", type=int, default=4)
+parser.add_argument('--heavyjobs', help="How many of the models listed in --heavymodels may run at the same time. They are the handful that need gigabytes each, and running sixteen of them together is what takes the machine out of memory. 0: one for each 32 GB of RAM.", type=int, default=0)
 parser.add_argument('--heavymodels', help="JSON file naming the models that need gigabytes, as {library: {model: GiB}}. Hand-curated; heavy-models.py proposes what to put in it.", default="configs/heavy-models.json")
 parser.add_argument('--exclusivemodels', help="JSON file naming the models that use a fixed port or other named resource, as {library: {model: resource}}. They run one at a time, whatever their library.", default="configs/exclusive-models.json")
 parser.add_argument('--default', action='append', help="Add a default value for some configuration key, such as --default=ulimitExe=60. The equals sign is mandatory.", default=[])
@@ -141,7 +141,7 @@ def outputFor(resultBranch):
 allTestsFmi = args.fmi
 fmuType = args.fmuType
 ulimitMemory = args.ulimitvmem
-heavyJobs = args.heavyjobs
+heavyJobs = args.heavyjobs or shared.defaultHeavyJobs(psutil.virtual_memory().total)
 # {libname: {model: GiB}}, kept in one hand-curated file rather than spread over
 # the library entries: the same model is heavy in every configuration listing it.
 try:
@@ -1062,6 +1062,7 @@ for (modelName,library,libName,name,conf) in tests:
     newconf["modelName"] = modelName
     newconf["fileName"] = name
     newconf["ulimitExe"] = ulimitExe
+    newconf["ulimitMemory"] = modelUlimitMemory(conf, modelName)
     newconf["simFlags"] = simFlags
     try:
       newconf["referenceFile"] = getReferenceFileName(newconf).replace("\\","/")
@@ -1209,7 +1210,7 @@ def jobClass(test):
 services = testservices.start()
 shared.runCapped(tests,
                  jobClass,
-                 lambda test: runScript(test[3], testTimeout(test[0], test[4]), test[4]["ulimitMemory"], runverbose, ownProcess=jobClass(test) is not None),
+                 lambda test: runScript(test[3], testTimeout(test[0], test[4]), modelUlimitMemory(test[4], test[0]), runverbose, ownProcess=jobClass(test) is not None),
                  n_jobs, {"heavy": heavyJobs, "exclusive": 1}, progress)
 testservices.stop(services)
 stop=monotonic()

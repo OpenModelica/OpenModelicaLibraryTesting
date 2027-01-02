@@ -128,6 +128,9 @@ def fixData(data,abortSimulationFlag,alarmFlag,overrideDefaults,defaultCustomCom
     print("Failed to fix data for: %s with extra args: %s" % (str(data),str((abortSimulationFlag,alarmFlag,defaultCustomCommands))))
     raise
 
+# What a wasm-jit run gives every model
+HEAVY_ULIMIT_MEMORY = 16*1024*1024
+
 def alarmGrace(timeout):
   """How long omc keeps running past its own alarm before it kills itself.
 
@@ -140,6 +143,18 @@ def modelUlimitExe(conf, modelName):
   """How long that model may simulate: what its library allows, unless the model
   is one of the few named in ulimitExeModels."""
   return conf["ulimitExeModels"].get(modelName) or conf["ulimitExe"]
+
+def defaultHeavyJobs(ram):
+  """One heavy model for each 32 GB of RAM, so that the heavy ones together may
+  use half of it. Rounded, because a machine reports a little less than it has."""
+  return max(1, round(ram / (2*HEAVY_ULIMIT_MEMORY*1024)))
+
+def modelUlimitMemory(conf, modelName):
+  """The virtual memory in kB that model may use: what its library allows, and
+  at least HEAVY_ULIMIT_MEMORY for a heavy model."""
+  if isHeavyModel(conf, modelName):
+    return max(conf["ulimitMemory"], HEAVY_ULIMIT_MEMORY)
+  return conf["ulimitMemory"]
 
 def runCapped(jobs, jobClass, run, workers, caps, progress=None):
   """Run the jobs over that many worker threads, at most caps[c] of the jobs
