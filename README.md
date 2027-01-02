@@ -377,7 +377,9 @@ Adding one is an entry there and no change to any script:
 
 - `arguments` is the command line, a template over `simulator`, `fmu`,
   `result`, `requestedResult`, `tempDir`, `startTime`, `stopTime`, `tolerance`,
-  `timeout`, `stepSize` and anything named in `optionalArguments`.
+  `timeout`, `stepSize`, `outputVariables` (the variables of the reference),
+  `variablesFile` (a file with their names) and anything named in
+  `optionalArguments`.
 - `optionalArguments` are the flags that have to disappear when there is nothing
   to put in them: OMSimulator hangs on `--stepSize=0` rather than ignoring it,
   while FMPy wants `--output-interval 0` all the same and writes it straight
