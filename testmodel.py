@@ -1348,6 +1348,14 @@ def fmiOutputVariables(variables):
   quoted = " ".join(shlex.quote(v) for v in variables if v != "time")
   return quoted if len(quoted) <= 100000 else ""
 
+# OMSimulator reads the variables of the reference from a file, one name per line.
+fmiVariablesFile = "%s_variables.txt" % conf["fileName"] if fmisimulators and referenceVars else ""
+if fmiVariablesFile:
+  with open(fmiVariablesFile, "w", encoding="utf-8") as fp:
+    fp.writelines("%s\n" % v for v in referenceVars if v != "time")
+  with open("%s.tmpfiles" % conf["fileName"], "a+") as fp:
+    fp.write("%s\n" % fmiVariablesFile)
+
 def simulateFmu(name, command, resFile, simFile):
   """Run the FMU with one simulator, writing what it says to simFile."""
   suffix = runnerSuffix(name)
@@ -1365,7 +1373,8 @@ def simulateFmu(name, command, resFile, simFile):
                                    tolerance=tolerance, timeout=conf["ulimitExe"],
                                    # OMSimulator refuses a step size of 0; with stopTime=startTime there is no step.
                                    stepSize=stepSize if stopTime > startTime else 1.0,
-                                   outputVariables=fmiOutputVariables(shared.withArrayNames(referenceVars) if fmi3 else referenceVars))
+                                   outputVariables=fmiOutputVariables(shared.withArrayNames(referenceVars) if fmi3 else referenceVars),
+                                   variablesFile=fromRunnerDir(runDir, fmiVariablesFile) if fmiVariablesFile else "")
   cmd = inRunnerDir(runDir, cmd)
   with open(simFile,"w") as fp:
     fp.write("%s\n" % cmd)

@@ -4,10 +4,11 @@
     "",
     "arguments         the command line, a template over: simulator, fmu, result, requestedResult,",
     "                  tempDir, startTime, stopTime, tolerance, timeout, stepSize, outputVariables",
-    "                  (the variables of the reference, quoted for the shell), and every name",
-    "                  defined in optionalArguments. result is always the file the tool should",
-    "                  write; requestedResult is empty without a reference. OMSimulator writes",
-    "                  no file for --resultFile=, but a default file without the flag.",
+    "                  (the variables of the reference, quoted for the shell), variablesFile (a",
+    "                  file with these variables, one per line), and every name defined in",
+    "                  optionalArguments. result is always the file the tool should write;",
+    "                  requestedResult is empty without a reference. OMSimulator writes no file",
+    "                  for --resultFile=, but a default file without the flag.",
     "optionalArguments flags that have to disappear when there is nothing to put in them, as a",
     "                  name and its own template. OMSimulator crashes on --stepSize=0 instead of",
     "                  ignoring it, so its step size flag lives here; FMPy wants --output-interval 0",
@@ -34,8 +35,9 @@
     "interface": "me",
     "resultExtension": "mat",
     "versionArgument": "--version",
-    "arguments": "--resultFile={requestedResult} --stripRoot --tempDir={tempDir} --startTime={startTime:g} --stopTime={stopTime:g}{stepSizeArgument}{modeArgument} --timeout={timeout:.0f} --tolerance={tolerance:g} {fmu}",
+    "arguments": "--resultFile={requestedResult}{variablesArgument} --skipMATHeaderUpdate --stripRoot --tempDir={tempDir} --startTime={startTime:g} --stopTime={stopTime:g}{stepSizeArgument}{modeArgument} --timeout={timeout:.0f} --tolerance={tolerance:g} {fmu}",
     "optionalArguments": {
+      "variablesArgument": " --resultVariables={variablesFile}",
       "stepSizeArgument": " --stepSize={stepSize:g}",
       "modeArgument": " --mode={interface}"
     }
@@ -46,8 +48,9 @@
     "fmiFlags": {"s": "cvode"},
     "resultExtension": "mat",
     "versionArgument": "--version",
-    "arguments": "--resultFile={requestedResult} --stripRoot --tempDir={tempDir} --startTime={startTime:g} --stopTime={stopTime:g}{stepSizeArgument}{modeArgument} --timeout={timeout:.0f} --tolerance={tolerance:g} {fmu}",
+    "arguments": "--resultFile={requestedResult}{variablesArgument} --skipMATHeaderUpdate --stripRoot --tempDir={tempDir} --startTime={startTime:g} --stopTime={stopTime:g}{stepSizeArgument}{modeArgument} --timeout={timeout:.0f} --tolerance={tolerance:g} {fmu}",
     "optionalArguments": {
+      "variablesArgument": " --resultVariables={variablesFile}",
       "stepSizeArgument": " --stepSize={stepSize:g}",
       "modeArgument": " --mode={interface}"
     }
@@ -58,8 +61,9 @@
     "fmiFlags": {"s": "euler"},
     "resultExtension": "mat",
     "versionArgument": "--version",
-    "arguments": "--resultFile={requestedResult} --stripRoot --tempDir={tempDir} --startTime={startTime:g} --stopTime={stopTime:g}{stepSizeArgument}{modeArgument} --timeout={timeout:.0f} --tolerance={tolerance:g} {fmu}",
+    "arguments": "--resultFile={requestedResult}{variablesArgument} --skipMATHeaderUpdate --stripRoot --tempDir={tempDir} --startTime={startTime:g} --stopTime={stopTime:g}{stepSizeArgument}{modeArgument} --timeout={timeout:.0f} --tolerance={tolerance:g} {fmu}",
     "optionalArguments": {
+      "variablesArgument": " --resultVariables={variablesFile}",
       "stepSizeArgument": " --stepSize={stepSize:g}",
       "modeArgument": " --mode={interface}"
     }
